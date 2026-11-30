@@ -24,8 +24,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 
-	// DB, 배치
-	// MyBatis: start.spring.io가 Spring Boot 4.1을 아직 연결하지 않아 직접 추가 (tech-stack.md 2장)
+	// DB, 배치, MyBatis
 	implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
 	implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'
@@ -36,12 +35,12 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
 
-	// JWT (Ticksy와 같음)
+	// JWT
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'
 
-	// .env 읽기 (Ticksy와 같음)
+	// .env 읽기
 	implementation 'me.paulschwarz:spring-dotenv:5.1.0'
 
 	// 컴파일할 때만: Lombok, 설정 키 자동 완성
