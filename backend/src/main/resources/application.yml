@@ -1,3 +1,44 @@
 spring:
   application:
     name: ttak
+
+  # 프로필을 따로 정하지 않으면 local. 배포 서버는 환경변수 SPRING_PROFILES_ACTIVE=prod로 덮어씀
+  profiles:
+    default: local
+
+  # DB 접속 정보: 환경변수로만 받고 기본값은 넣지 않음 (conventions.md 16장)
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+
+  # 테이블은 Flyway 파일로만 만듦
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  batch:
+    job:
+      enabled: false            # 서버가 켜질 때 배치가 저절로 실행되지 않게
+    jdbc:
+      initialize-schema: never  # 배치 메타 테이블도 Flyway로 만듦 (V-04)
+
+  jackson:
+    time-zone: Asia/Seoul
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+
+server:
+  error:
+    include-stacktrace: never   # 오류 응답에 내부 정보를 내보내지 않음 (설계 재검토 S-14)
