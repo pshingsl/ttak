@@ -1,0 +1,1093 @@
+# 코드 작성 규칙
+
+이 프로젝트에서 코드를 쓸 때 지키는 규칙입니다.
+AI가 만든 코드도 같은 규칙을 지켜야 합니다.
+규칙마다 이유를 적었습니다. 이유를 설명할 수 없는 규칙은 지우거나 고칩니다.
+
+규칙이 바뀌면 맨 아래 변경 이력에 남깁니다.
+
+> 프로젝트 이름은 **ttak**입니다. 패키지는 `com.ttak`, 앱 이름과 설정 키 앞부분은 `ttak`, DB 이름은 `ttak`입니다.
+
+---
+
+## 1. 패키지 구조
+
+기능(도메인)별로 먼저 나누고, 그 안에서 역할별로 나눕니다.
+
+```
+com.ttak
+├── member          회원, 카카오 로그인
+├── seller          판매자 등록, 승인, 계좌
+├── product         상품
+├── order           장바구니, 결제, 판매자별 주문, 주문 상품
+├── delivery        발송, 배송 완료
+├── confirm         구매 확정, 자동 구매 확정
+├── refund          환불
+├── settlement      정산 항목, 정산, 1차·2차 확정 배치
+├── payout          지급, 지급 시도, 모의 은행 연동
+├── reconciliation  대사
+├── admin           수수료율, 공휴일, 관리자 작업 기록
+└── common          공통 예외, 응답 형식, 시간, 금액 등
+```
+
+각 기능 패키지 안은 역할별로 나눕니다. 모든 기능에 같은 폴더가 있습니다.
+
+```
+member
+├── controller   컨트롤러
+├── service      서비스 (트랜잭션, 흐름 조합)
+├── domain       도메인 객체, 상태 Enum, 규칙 (Spring·MyBatis를 모름)
+├── mapper       MyBatis 매퍼 인터페이스
+└── dto          요청·응답 DTO
+```
+
+필요한 기능에만 추가하는 폴더:
+
+| 폴더 | 들어가는 것 | 있는 기능 |
+|---|---|---|
+| `client` | 외부 API 호출 (Toss, 모의 은행, 카카오) | `order`, `refund`, `payout`, `reconciliation`, `member` |
+| `batch` | Spring Batch Job, Step | `confirm`, `settlement`, `payout`, `reconciliation` |
+
+예시: `settlement`
+
+```
+settlement
+├── controller
+│   ├── SellerSettlementController.java
+│   └── AdminSettlementController.java
+├── service
+│   ├── SettlementQueryService.java
+│   └── SettlementFirstConfirmService.java   판매자 한 명 정산 (트랜잭션 하나)
+├── domain
+│   ├── Settlement.java                  confirm(), 상태 전이 규칙
+│   ├── SettlementItem.java
+│   └── SettlementStatus.java
+├── mapper
+│   ├── SettlementMapper.java
+│   └── SettlementItemMapper.java
+├── dto
+│   ├── SettlementSummaryResponse.java
+│   └── SettlementDetailResponse.java
+└── batch
+    └── SettlementFirstConfirmJobConfig.java
+
+resources/mapper/settlement/SettlementMapper.xml    SQL은 resources 쪽
+```
+
+**의존 방향**
+
+```
+controller → service → domain
+                ↓
+          mapper, client
+```
+
+- `domain`은 다른 폴더를 모릅니다. Spring, MyBatis 어노테이션도 쓰지 않습니다.
+- `controller`는 `mapper`를 직접 부르지 않습니다. 항상 `service`를 거칩니다.
+- `dto`를 `domain`에서 쓰지 않습니다. 변환은 `service`에서 합니다.
+- 다른 기능의 데이터가 필요하면 그 기능의 `service`를 부릅니다. 다른 기능의 `mapper`를 직접 쓰지 않습니다.
+
+**이유**
+- 폴더 이름은 Ticksy와 같게 맞췄습니다. 국내 프로젝트에서 가장 흔한 구조라 익숙하고 설명하기 쉽습니다.
+- Ticksy와 다른 점은 **`domain`을 따로 둔 것** 하나입니다. 정산 금액 계산, 상태 전이 같은 규칙을 서비스가 아니라 도메인 객체 안에 두면, DB나 Spring 없이 단위 테스트할 수 있습니다. MyBatis는 SQL과 서비스에 로직이 몰리기 쉬운데, 이 폴더가 그걸 막는 장치입니다.
+- 기능별로 먼저 나눠야 "정산 코드는 어디 있지?"를 바로 찾을 수 있습니다.
+
+---
+
+## 2. 이름 짓기
+
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| 클래스 | 명사, PascalCase | `Settlement`, `PayoutAttempt` |
+| 메서드 | 동사로 시작, camelCase | `confirm()`, `calculateFee()` |
+| boolean | `is`, `has`, `can`으로 시작 | `isPayable()`, `hasOutstanding()` |
+| 상수 | UPPER_SNAKE_CASE | `MAX_PAYOUT_ATTEMPTS` |
+| 요청·응답 DTO | `기능 + Request / Response` | `SellerRegisterRequest`, `SettlementSummaryResponse` |
+| MyBatis 매퍼 | `도메인 + Mapper` | `SettlementMapper` |
+| 테이블·컬럼 | snake_case, 테이블은 단수 | `settlement`, `confirmed_at` |
+| 상태 Enum | 대문자, 의미가 드러나게 | `PENDING`, `CONFIRMED`, `PAID` |
+
+용어는 [요구사항 명세서의 용어 정의](requirements.md#1-용어-정의)와 같은 단어를 씁니다.
+같은 개념을 코드마다 다른 이름으로 부르면 문서와 코드를 맞춰 보기 어렵습니다.
+
+| 용어 | 코드 이름 |
+|---|---|
+| 결제 | `Payment` |
+| 판매자별 주문 | `SellerOrder` |
+| 주문 상품 | `OrderItem` |
+| 정산 항목 | `SettlementItem` |
+| 정산 | `Settlement` |
+| 지급 / 지급 시도 | `Payout` / `PayoutAttempt` |
+| 조정 항목 | `Adjustment` |
+| 대사 결과 | `ReconciliationResult` |
+
+---
+
+## 3. 금액과 요율
+
+- 금액은 `long`(원 단위)로 다루고, 계산은 `Money` 값 객체로 합니다. (POL-02)
+- 요율은 1% = 100인 `int`로 다루고, `FeeRate` 값 객체로 감쌉니다. (POL-03)
+- `double`, `float`는 금액과 요율에 쓰지 않습니다.
+- 원 미만은 `FeeRate` 안에서만 내림합니다. 다른 곳에서 따로 반올림하지 않습니다. (POL-04)
+
+```java
+public record Money(long value) {
+    public Money plus(Money other) { return new Money(Math.addExact(value, other.value)); }
+    public Money minus(Money other) { return new Money(Math.subtractExact(value, other.value)); }
+    public Money times(int quantity) { return new Money(Math.multiplyExact(value, quantity)); }
+    public boolean isPositive() { return value > 0; }
+}
+
+public record FeeRate(int basisPoints) {          // 1200 = 12%
+    public Money feeOf(Money amount) {
+        return new Money(Math.multiplyExact(amount.value(), basisPoints) / 10_000);   // 내림
+    }
+}
+```
+
+- **금액 계산은 `Math.addExact`, `subtractExact`, `multiplyExact`로 합니다.** `long`이 넘치면 조용히 음수가 되는 대신 바로 `ArithmeticException`이 납니다. (설계 재검토 S-08)
+  입력값 상한 때문에 실제로 넘칠 일은 없지만, 상한을 바꾸거나 조정 금액처럼 다른 경로로 들어오는 금액까지 계산 단계에서 한 번 더 막습니다. 돈 계산에서 가장 위험한 것은 "조용히 틀리는 것"입니다.
+- 입력값 범위는 9장 "입력값 범위"를 따릅니다.
+
+이유: 금액 계산이 여러 곳에 흩어지면 반올림 규칙이 곳곳에서 달라져 1원 오차가 생깁니다.
+계산을 한곳에 모으면 테스트도 한곳에서 하면 됩니다.
+
+---
+
+## 4. 시간
+
+- `LocalDateTime.now()`, `LocalDate.now()`를 직접 부르지 않고, 주입받은 `Clock`을 씁니다. (POL-13)
+- 시간대는 `Asia/Seoul`로 고정합니다.
+  - JVM: `-Duser.timezone=Asia/Seoul`
+  - MySQL: 접속 설정에서 `serverTimezone=Asia/Seoul`
+- DB에는 한국 시간 기준 `DATETIME`으로 저장합니다.
+- 기간은 항상 `[시작, 끝)`으로 다룹니다. 조회 조건은 `>= 시작 AND < 끝`입니다. `BETWEEN`은 끝을 포함하므로 쓰지 않습니다.
+
+```java
+// 금지
+LocalDateTime now = LocalDateTime.now();
+
+// 사용
+LocalDateTime now = LocalDateTime.now(clock);
+```
+
+이유: 테스트에서 "지금이 일요일 23:59:59"처럼 시각을 고정해야 정산 경계를 검증할 수 있습니다.
+배포 서버의 기본 시간대가 UTC여도 경계가 틀리지 않게 하기 위해서입니다.
+
+---
+
+## 5. 도메인 객체
+
+- 규칙은 도메인 객체 안에 둡니다. 서비스에 `if`문으로 규칙을 흩어 놓지 않습니다.
+- 상태 변경은 의미 있는 메서드로만 합니다. `setStatus()` 같은 setter를 열어 두지 않습니다.
+- 잘못된 상태 변경은 도메인 객체가 예외를 던집니다.
+
+```java
+// 서비스에서 규칙 검사 (하지 않음)
+if (settlement.getStatus() != PENDING) throw ...;
+settlement.setStatus(CONFIRMED);
+
+// 도메인 객체가 스스로 검사 (이렇게 함)
+settlement.confirm();
+```
+
+이유: MyBatis를 쓰면 규칙이 SQL이나 서비스로 새기 쉽습니다.
+규칙이 객체 안에 있어야 DB 없이 단위 테스트할 수 있습니다.
+
+---
+
+## 6. 트랜잭션
+
+- `@Transactional`은 `service` 패키지의 서비스 메서드에만 붙입니다.
+- 조회만 하는 메서드는 `@Transactional(readOnly = true)`를 붙입니다.
+- **외부 API(Toss, 모의 은행) 호출은 트랜잭션 안에서 하지 않습니다.** (POL-30)
+  트랜잭션을 나누고, 외부 호출 결과를 받은 뒤 새 트랜잭션에서 저장합니다.
+- 정산 배치는 판매자 한 명을 하나의 트랜잭션으로 처리합니다. (POL-29)
+
+이유: 외부 응답을 기다리는 동안 DB 커넥션을 잡고 있으면, 외부가 느려질 때 다른 요청까지 막힙니다.
+
+---
+
+## 7. MyBatis
+
+- SQL은 XML 매퍼에 씁니다. 매퍼 파일은 `resources/mapper/기능/도메인Mapper.xml`에 둡니다.
+- 파라미터는 반드시 `#{}`를 씁니다. **`${}`는 쓰지 않습니다.**
+  정렬 컬럼처럼 꼭 필요한 경우만, 코드에서 허용 목록으로 검사한 값에 한해 씁니다.
+- `SELECT *`를 쓰지 않고 컬럼을 명시합니다.
+- 결과 매핑은 `resultMap`으로 명시합니다.
+- 상태를 바꾸는 UPDATE는 **현재 상태를 조건에 넣고**, 바뀐 행 수를 확인합니다. (POL-12, POL-29)
+
+```xml
+<update id="confirm">
+    UPDATE settlement
+    SET status = 'CONFIRMED', confirmed_at = #{confirmedAt}
+    WHERE settlement_id = #{settlementId}
+      AND status = 'PENDING'
+</update>
+```
+
+```java
+int updated = settlementMapper.confirm(id, now);
+if (updated == 0) {
+    throw new BusinessException(ErrorCode.SETTLEMENT_ALREADY_CONFIRMED);
+}
+```
+
+- Oracle과 문법이 다른 기능(페이징, `IFNULL`, `ON DUPLICATE KEY UPDATE` 등)은 되도록 표준 SQL(`COALESCE`, `CASE WHEN`)로 쓰고,
+  어쩔 수 없이 MySQL 전용 문법을 쓰면 `docs/mysql-oracle.md`에 적어 둡니다.
+
+이유: `${}`는 입력값이 SQL에 그대로 들어가서 SQL 인젝션이 생깁니다.
+조건부 UPDATE는 동시에 같은 행을 바꾸려 할 때 먼저 한 쪽만 성공하게 해서, DB가 마지막 방어선이 됩니다.
+
+---
+
+## 8. 예외 처리
+
+- 비즈니스 규칙 위반은 `BusinessException(ErrorCode)`로 던집니다.
+- 에러 코드는 `ErrorCode` Enum에 모읍니다. 이름은 무엇이 잘못됐는지 드러나게 짓습니다.
+  (`SETTLEMENT_ALREADY_CONFIRMED`, `SELLER_NOT_APPROVED`)
+- 예외는 `@RestControllerAdvice` 한 곳에서 응답으로 바꿉니다.
+- 예외를 잡고 아무것도 하지 않는 `catch`는 쓰지 않습니다. 잡았으면 처리하거나, 로그를 남기고 다시 던집니다.
+- **예외 객체를 만들었으면 반드시 `throw`합니다.**
+
+```java
+// Ticksy에서 실제로 있었던 버그: throw가 빠져서 검사가 아무 일도 하지 않았음
+if (!schedule.isBookingOpen()) {
+    new CustomException(ErrorCode.BOOKING_NOT_OPEN_YET);
+}
+```
+
+이 실수를 막기 위해, 규칙 검사가 있는 메서드에는 **규칙을 어겼을 때 예외가 나는지 확인하는 테스트**를 반드시 씁니다.
+
+---
+
+## 9. API
+
+- URL은 `/api`로 시작하고, 사용자별로 나눕니다.
+
+| 대상 | URL 시작 | 예시 |
+|---|---|---|
+| 구매자·공개 | `/api` | `GET /api/products` |
+| 판매자 | `/api/seller` | `GET /api/seller/settlements` |
+| 관리자 | `/api/admin` | `POST /api/admin/settlements/{id}/adjustments` |
+
+- URL은 명사 복수형, 동작은 HTTP 메서드로 표현합니다. 동사가 꼭 필요한 동작은 하위 경로로 둡니다. (`POST /api/order-items/{id}/confirm`)
+- 응답은 항상 같은 형식으로 감쌉니다.
+
+```json
+{ "success": true, "data": { }, "error": null }
+{ "success": false, "data": null, "error": { "code": "SELLER_NOT_APPROVED", "message": "승인되지 않은 판매자입니다" } }
+```
+
+- 요청 DTO는 `@Valid`로 검증합니다. 엔티티나 도메인 객체를 요청·응답에 그대로 쓰지 않습니다.
+- 목록은 페이징합니다. 파라미터는 `page`(0부터), `size`(기본 20, 최대 100)입니다.
+
+이유: Ticksy에서 엔티티를 그대로 응답에 써서 직렬화와 변경 감지 비용이 생겼습니다.
+화면에 필요한 값만 DTO로 내보내면 응답 크기와 실수가 줄어듭니다.
+
+---
+
+### 입력값 범위 (설계 재검토 S-08)
+
+요청 검증(`@Valid`)에서 막고, 금액·수량은 DB `CHECK` 제약(ERD)으로 한 번 더 막습니다.
+
+| 값 | 범위 | 이유 |
+|---|---|---|
+| 상품 가격 | 100원 ~ 1억 원 | 수수료가 0원이 되는 1원짜리 상품을 막음. Toss 최소 결제 금액은 결제 기능을 만들 때 확인해서 맞춤 |
+| 배송비 | 0원 ~ 10만 원 | 무료 배송 허용 |
+| 수량 | 1 ~ 99 | |
+| 한 번에 주문하는 장바구니 항목 | 1 ~ 50개 | 주문 생성 트랜잭션이 너무 길어지지 않게 |
+| 문자열 | DB 컬럼 길이와 같게 | 컬럼 길이를 넘으면 DB 오류(500)가 나고 오류 메시지에 입력값이 섞임 (10장 L-2). 그 전에 400으로 막음 |
+| 조회 기간 (`from`~`to`) | 최대 1년 | 누적 정산 항목 1,000만 건에서 무거운 조회 방지 |
+| 페이지 크기 | 최대 100 | API 1.5 |
+
+---
+
+## 10. 로그
+
+| 레벨 | 쓰는 경우 |
+|---|---|
+| `ERROR` | 사람이 확인해야 하는 실패 (지급 3회 실패, 보상 처리 실패) |
+| `WARN` | 자동으로 처리했지만 알아둘 일 (지급 `UNKNOWN`, 대사 재확인 대기) |
+| `INFO` | 배치 시작·종료와 처리 건수, 상태 변경 |
+| `DEBUG` | 개발 중 확인용. 운영에서는 끔 |
+
+- **계좌번호, 토큰, 비밀번호는 로그에 남기지 않습니다.** 필요하면 가린 값으로 남깁니다. (POL-37)
+- 배치 로그에는 Job 실행 ID와 판매자 ID를 함께 남겨서, 어떤 판매자에서 실패했는지 찾을 수 있게 합니다.
+- 운영 측정 때는 SQL 로그를 끕니다. (Ticksy에서 SQL 로그가 측정값을 흐린 경험)
+
+### 직접 찍지 않아도 새는 경로 (설계 재검토 S-17)
+
+직접 `log.info()`로 찍지 않아도 민감한 값이 로그에 남는 경로가 있습니다.
+**설정으로 막는 것**은 프로필로 나누고, **코드로 막는 것**은 처음부터 넣습니다.
+
+**코드로 막는 것: 처음부터, 모든 프로필에서 같게**
+
+| # | 새는 경로 | 규칙 |
+|---|---|---|
+| L-1 | DTO를 통째로 로그에 남기면 `record`와 Lombok `@ToString`이 모든 필드를 출력 | 계좌번호는 전용 타입(`AccountNumber`)으로 감싸고, `toString()`은 가린 값(`000-***-***123`)을 돌려줍니다. 요청·응답 DTO를 통째로 로그에 남기지 않습니다 |
+| L-2 | DB 오류 메시지에 값이 들어감 (`Duplicate entry '0000000000' for key ...`) | 중복 키 같은 DB 예외는 **제약 이름**으로 에러 코드를 정하고(`conventions.md` 18장), 원본 메시지는 로그에 남기지 않습니다 |
+| L-5 | 검증 실패 응답에 입력값을 돌려주면 응답과 접근 로그에 남음 | `fields`에는 필드 이름과 이유만 담고 입력값은 담지 않습니다 (API 1.3) |
+
+이유: 이 세 가지는 코드라서, 배포 직전에 넣으면 **개발 기간 동안 테스트하지 않은 코드가 배포됩니다.**
+처음부터 넣어도 개발은 불편하지 않습니다. 값이 제대로 들어갔는지는 로그가 아니라 테스트로 확인하고, 디버거로는 실제 값을 볼 수 있습니다.
+
+**설정으로 막는 것: 프로필로 나눔**
+
+| # | 새는 경로 | `local` | `prod` |
+|---|---|---|---|
+| L-3 | MyBatis SQL과 파라미터 값 (`==> Parameters: 홍길동(String) ...`) | **켬.** DB에 들어가는 값을 콘솔에서 확인 | 끔 |
+| L-4 | 외부 API(HTTP 클라이언트) 상세 로그. 요청 헤더의 Toss 시크릿 키가 찍힘 | 필요할 때만 켬 | 끔 |
+| L-6 | Actuator `env`(환경변수), `heapdump`(메모리 전체) | 필요하면 넓게 엶 | `health`, `prometheus`만, 외부 비공개 (S-04) |
+
+로컬 데이터는 모두 가짜 값(16장)이라 로컬 콘솔에 찍혀도 새어나갈 진짜 정보가 없습니다.
+`prod` 설정은 첫 배포 때 이 표대로 맞는지 확인합니다.
+
+**로그를 다른 곳에 붙여넣을 때**
+
+- 로그를 GitHub 이슈, PR, AI 채팅에 붙여넣을 때는 **키, 토큰, 비밀번호를 가립니다.**
+  로컬에도 Toss 테스트 시크릿 키, JWT처럼 가짜가 아닌 값이 찍힐 수 있기 때문입니다. 로컬 로그 자체보다 **옮기는 순간**에 새어나갑니다.
+
+**테스트로 확인** (NFR-SEC-08)
+
+가짜 계좌번호로 아래를 실행한 뒤, 잡아 둔 로그 출력에 그 계좌번호 원문이 없는지 확인하는 테스트를 둡니다.
+- 판매자 등록 신청 (L-1)
+- 이미 쓰는 사업자번호로 신청 (L-2)
+- 형식이 틀린 계좌번호로 신청 (L-5)
+
+---
+
+## 11. 테스트
+
+- 테스트 이름은 `@DisplayName`에 한글로, "상황 → 결과" 형식으로 씁니다.
+- 요구사항이나 정책을 확인하는 테스트는 이름 앞에 ID를 붙입니다. (`[FR-DLV-02] 발송 직후에는 배송 완료 처리할 수 없다`)
+  "이 규칙은 어디서 테스트하나요?"를 ID로 바로 찾기 위해서입니다.
+- 본문은 given / when / then으로 나눕니다.
+- 시간은 고정된 `Clock`, 데이터는 고정된 값으로 씁니다. 무작위 값은 쓰지 않습니다.
+- 매퍼 테스트는 Testcontainers로 실제 MySQL을 띄워서 합니다. (H2는 MySQL과 문법이 달라 쓰지 않습니다)
+
+```java
+@Test
+@DisplayName("예정 상태가 아닌 정산을 확정하면 예외가 난다")
+void confirm_notPending_throws() {
+    // given
+    Settlement settlement = SettlementFixture.confirmed();
+
+    // when & then
+    assertThatThrownBy(settlement::confirm)
+        .isInstanceOf(BusinessException.class);
+}
+```
+
+**반드시 테스트하는 것** (일정이 밀려도 줄이지 않음)
+
+- 수수료와 정산 금액 계산, 원 미만 처리 (POL-04)
+- 자동 구매 확정 날짜 계산 (배송 완료 날짜 + 7일의 00:00, POL-09)
+- 판매자가 자기 상품을 구매할 수 없는지 (POL-38)
+- 정산 기간 경계 (`[시작, 끝)`, 일요일 23:59:59와 월요일 00:00:00)
+- 같은 배치를 두 번 실행해도 정산이 한 번만 생기는지 (POL-29)
+- 지급 응답 없음일 때 새 시도를 만들지 않는지 (POL-20)
+- 관리자 환불과 배치가 같은 항목을 동시에 처리할 때 한쪽만 성공하는지 (POL-12)
+- 상태 전이 규칙 위반 시 예외가 나는지
+
+---
+
+## 12. Git
+
+### 브랜치
+
+**코드 작성은 `dev`를 기준으로 합니다. `main`에서는 코드를 쓰지 않습니다.**
+
+| 브랜치 | 역할 | 어디서 만드나 | 어디로 합치나 |
+|---|---|---|---|
+| `main` | 배포되는 버전. 면접관이 보는 버전 | - | - |
+| `dev` | 개발 중인 코드를 모으는 곳. 항상 테스트가 통과하는 상태 | `main` (처음 한 번) | `main` (PR) |
+| `feature/*` | 기능 하나 개발 | `dev` | `dev` (PR) |
+| `fix/*` | `dev`에서 발견한 버그 수정 | `dev` | `dev` (PR) |
+| `docs/*`, `refactor/*`, `test/*`, `chore/*` | 문서, 구조 개선, 테스트, 설정 | `dev` | `dev` (PR) |
+| `hotfix/*` | 배포된 `main`의 급한 버그 | `main` | `main`과 `dev` 둘 다 (PR) |
+
+```
+main     ●─────────────────────────●──────────●   ← 배포 (P1 완료 등)
+          \                       / \        /
+dev        ●──●────●────●────●────●───●──●────●
+               \  /      \  /         \  /
+feature/...     ●●        ●●           ●●         ← 기능 하나 = 브랜치 하나
+```
+
+**규칙**
+- **`main`과 `dev`에는 직접 커밋하지 않습니다.** 항상 작업 브랜치를 만들어서 PR로 합칩니다.
+- 작업 브랜치는 **기능 하나(FR 하나)** 단위로 짧게 씁니다. 하루~사흘 안에 합칠 수 있는 크기가 좋습니다.
+- 작업을 시작하기 전에 `dev`를 최신으로 받습니다. (`git switch dev` → `git pull`)
+- PR의 대상(base)은 **`dev`** 입니다. `hotfix`만 `main`입니다.
+- 합친 작업 브랜치는 지웁니다.
+- `dev` → `main`은 P1 완료처럼 **배포할 만한 단위**에서만 합치고, 태그를 붙입니다. (예: `v0.1.0` = P1 완료)
+
+**브랜치 이름**: `타입/ID-영어-짧은-설명`, 영어 소문자와 `-`만 씁니다.
+
+| 예 | |
+|---|---|
+| `feature/FR-STL-01-first-confirm-batch` | 기능 |
+| `fix/23-auto-confirm-boundary` | 버그 (이슈 번호) |
+| `docs/state-machines` | 문서 |
+
+이유: 브랜치 이름에 한글이 들어가면 터미널, CI, 일부 Git 도구에서 깨지거나 따옴표로 감싸야 합니다.
+
+**합치는 방식**
+
+| PR | 방식 | 이유 |
+|---|---|---|
+| 작업 브랜치 → `dev` | **Squash merge** | 작업 중의 자잘한 커밋("오타 수정", "다시 시도")을 하나로 묶어, `dev`의 기록이 "기능 하나 = 커밋 하나"가 됩니다. 커밋 메시지는 아래 형식으로 씁니다 |
+| `dev` → `main` | **Merge commit** | 어떤 기능들이 한 번에 배포됐는지 기록이 남습니다 |
+
+**GitHub 설정 (저장소를 만들 때 한 번)**
+- 기본 브랜치는 `main`으로 둡니다. 저장소 첫 화면(README)은 배포된 안정 버전을 보여줘야 하기 때문입니다.
+  대신 PR을 만들 때 base가 `dev`인지 확인합니다. (PR 템플릿 체크리스트)
+- `main`과 `dev`에 브랜치 보호 규칙을 겁니다.
+  - PR 없이 직접 푸시 금지
+  - GitHub Actions 테스트가 통과해야 합치기 가능
+  - 혼자 하는 프로젝트라 승인(approve) 인원은 0명
+- GitHub Actions: `dev`·`main`으로 가는 PR마다 테스트, `main`에 합쳐지면 배포.
+
+**줄바꿈 (Windows)**
+저장소 루트에 `.gitattributes`를 두고 첫 커밋에 함께 올립니다.
+
+```gitattributes
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+```
+
+이유: Ticksy에서 Windows의 줄바꿈(CRLF) 때문에 패치 적용(`git am`)이 실패했습니다. 저장소에는 LF로 저장해 두면, 서버(Linux)와 Windows 사이에서 줄바꿈 때문에 바뀐 파일로 보이는 문제를 막을 수 있습니다.
+
+**처음 한 번 하는 순서**
+
+1. GitHub에 빈 저장소 생성 (Secret scanning, Push protection 켜기)
+2. `main`에 `.gitignore`, `.gitattributes`를 첫 커밋으로 올림
+3. `main`에서 `dev`를 만들어 푸시: `git switch -c dev` → `git push -u origin dev`
+4. 브랜치 보호 규칙 설정
+5. 그 뒤의 모든 작업은 `dev`에서 작업 브랜치를 만들어 진행 (레포 키트도 `docs/repo-kit` 브랜치 → `dev` PR)
+
+### 커밋 메시지
+
+```
+타입: 무엇을 했는지 (FR·POL ID) #이슈번호
+```
+
+| 타입 | 의미 |
+|---|---|
+| `feat` | 기능 추가 |
+| `fix` | 버그 수정 |
+| `test` | 테스트만 추가·수정 |
+| `refactor` | 동작은 그대로, 구조만 개선 |
+| `docs` | 문서 |
+| `perf` | 성능 개선 |
+| `chore` | 설정, 빌드 등 |
+
+예: `feat: 1차 확정 배치 판매자별 트랜잭션 처리 (FR-STL-01, POL-29) #12`
+
+이유: 나중에 "이 코드는 왜 있지?"를 요구사항과 정책까지 따라가서 찾을 수 있습니다.
+
+### PR
+
+혼자 하는 프로젝트라도 작업 브랜치는 PR로 합칩니다. PR 템플릿의 체크리스트로 스스로 리뷰합니다.
+PR 제목은 커밋 메시지 형식과 같게 씁니다. Squash merge를 하면 PR 제목이 `dev`의 커밋 메시지가 됩니다.
+
+---
+
+## 13. AI 사용
+
+- AI가 만든 코드는 **한 줄씩 설명할 수 있을 때만** 커밋합니다.
+- AI에게는 작은 단위로 맡깁니다. ("이 테스트를 통과하는 구현", "이 SQL의 실행 계획 해석")
+- 설계는 먼저 직접 쓰고, AI에게는 **반대 의견과 약점**을 물어봅니다.
+- 돈 계산, 상태 전이, 멱등 처리 코드는 테스트 목록을 직접 쓴 뒤에 AI에게 구현을 맡깁니다.
+- AI가 틀린 코드를 냈고 그걸 테스트나 검토로 잡았다면 `docs/ai-log.md`에 짧게 남깁니다.
+
+| 날짜 | AI가 낸 것 | 무엇이 틀렸나 | 어떻게 잡았나 |
+|---|---|---|---|
+| | | | |
+
+이유: AI를 쓰는 것보다, AI가 낸 결과를 검증하고 책임질 수 있다는 걸 보여주는 게 중요합니다.
+
+---
+
+## 14. 프론트엔드 (React + TypeScript)
+
+- 기술은 Ticksy와 같은 조합(MUI, Zustand, axios, React Router)을 씁니다. 프론트에서 새로 배우는 시간을 줄이기 위해서입니다.
+- 서버에서 받은 데이터는 화면 컴포넌트에서 불러 씁니다. Zustand에는 로그인 정보처럼 화면에만 있는 상태만 둡니다.
+- TypeScript `strict` 모드를 켭니다.
+- **토큰 재발급(`/api/auth/refresh`)은 한 탭 안에서 동시에 하나만 보냅니다.** 여러 요청이 동시에 401을 받아도 재발급은 한 번만 하고, 나머지 요청은 그 결과를 기다렸다가 다시 보냅니다. 서버의 재사용 탐지(API 4.2)가 동시 요청을 공격으로 오인하지 않게 하기 위해서입니다. (설계 재검토 S-06)
+- API 호출은 `src/api/` 아래에 기능별로 모으고, 컴포넌트에서 `fetch`나 `axios`를 직접 부르지 않습니다.
+- **API 주소는 항상 상대 경로 `/api/...`로 부릅니다.** 개발 중에는 Vite 프록시(`server.proxy`)로 `/api`를 백엔드(`localhost:8080`)로 넘깁니다.
+  이유: 배포 방식(Vercel rewrite 또는 Caddy에서 함께 제공, 설계 재검토 S-07)을 첫 배포 때 정하기로 했습니다. 상대 경로로 부르면 어느 쪽을 골라도 프론트 코드는 바뀌지 않고, 개발 중에도 쿠키가 같은 주소의 쿠키로 동작합니다.
+- 금액은 서버에서 받은 숫자를 그대로 쓰고, 화면에서만 `toLocaleString('ko-KR')`로 표시합니다. 프론트에서 금액을 계산하지 않습니다.
+- **결제 승인처럼 한 번만 호출해야 하는 요청은 서버에서 멱등하게 처리하고, 프론트에서도 중복 호출을 막습니다.**
+  (Ticksy에서 React StrictMode 때문에 `useEffect`가 두 번 실행되어 결제 승인이 두 번 호출된 경험)
+
+---
+
+## 15. 의존성과 DB 변경
+
+- 라이브러리와 버전은 `docs/tech-stack.md`에 적힌 것만 씁니다. 새로 추가하려면 먼저 이 문서에 이유와 버전을 적습니다.
+  이유: 왜 넣었는지 설명할 수 없는 라이브러리가 쌓이는 것을 막습니다.
+- 프로젝트 중간에는 버전을 올리지 않습니다. 보안 패치(마지막 자리 숫자)만 올리고 변경 이력에 남깁니다.
+- 테이블 변경은 Flyway 파일(`V번호__설명.sql`)로만 합니다. DB에 직접 `ALTER`하지 않습니다.
+- **한 번 적용한 마이그레이션 파일은 고치지 않습니다.** 고칠 게 있으면 새 파일을 추가합니다.
+  이유: 이미 적용한 파일을 고치면 Flyway가 체크섬 불일치로 서버를 띄우지 않고, 환경마다 DB가 달라집니다.
+- ERD(`docs/erd.md`)와 마이그레이션 파일은 같은 PR에서 함께 고칩니다.
+
+Spring Boot 4에서 바뀐 점(배치 스타터, `JobOperator`, Jackson 3 등)은 `docs/tech-stack.md` 2.3을 따릅니다.
+
+---
+
+## 16. 설정과 환경변수
+
+### 🔴 절대 규칙: 민감한 정보는 GitHub에 올리지 않는다
+
+1. **설정 파일(`application*.yml`)에 비밀값을 직접 쓰지 않습니다.** 환경변수 이름으로만 받습니다.
+   ```yaml
+   spring:
+     datasource:
+       url: ${DB_URL}
+       username: ${DB_USERNAME}
+       password: ${DB_PASSWORD}
+   ```
+2. **`.env` 파일은 절대 Git에 올리지 않습니다.** 프로젝트를 만들자마자 첫 커밋 전에 `.gitignore`에 넣습니다.
+3. **개인정보와 민감한 정보는 GitHub에 올리지 않습니다.** 코드, 문서, 이슈, PR, 커밋 메시지, 스크린샷을 모두 포함합니다.
+
+| 올리면 안 되는 것 | 예 |
+|---|---|
+| 비밀값 | DB 비밀번호, JWT 비밀키, 계좌 암호화 키, Toss 시크릿 키, 카카오 키, Grafana 비밀번호 |
+| 개인정보 | 실제 이름, 전화번호, 이메일, 주소, 실제 계좌번호, 실제 사업자번호 |
+| 비밀값이 보이는 자료 | 설정 화면 캡처, 환경변수가 찍힌 로그, curl 명령어의 인증 헤더 |
+| 운영 데이터 | 서버 DB를 덤프한 파일, 실제 사용자 데이터 |
+
+- 테스트 데이터와 데모 데이터에는 **가짜 값**만 씁니다. (예: `010-0000-0000`, 사업자번호는 형식만 맞는 가짜 번호)
+- README에 공개하는 데모 계정(구매자, 판매자)은 이 규칙의 예외입니다. 처음부터 공개용으로 만든 가짜 계정이기 때문입니다. **관리자 계정은 공개하지 않습니다.** (FR-AUTH-07)
+
+**`.gitignore`에 처음부터 넣을 것**
+
+```gitignore
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.sql.gz
+dump*.sql
+```
+
+**커밋 전에 확인**
+- `git status`와 `git diff --staged`로 올라갈 파일을 직접 봅니다. `git add .`만 믿지 않습니다.
+- GitHub 저장소 설정에서 **Secret scanning과 Push protection을 켭니다.** 알려진 형식의 키가 들어간 푸시를 GitHub가 막아줍니다.
+
+**실수로 올렸다면**
+1. **그 비밀값을 즉시 바꿉니다.** (DB 비밀번호 변경, Toss·카카오 키 재발급, JWT 비밀키 교체)
+2. 그다음에 Git 기록에서 지웁니다.
+
+순서가 중요합니다. 파일을 지우고 다시 커밋해도 **이전 커밋에는 값이 그대로 남아 있습니다.** 공개 저장소는 올라가는 순간 수집될 수 있어서, 지우는 것만으로는 안전해지지 않습니다. 값을 바꾸는 게 먼저입니다.
+
+### 프로필
+
+| 프로필 | 쓰는 곳 | 특징 |
+|---|---|---|
+| `local` | 내 PC | 로컬 MySQL 8.0.42, SQL 로그 켬, 정산 주기 `DAILY` 가능 (POL-14) |
+| `test` | 자동 테스트 | Testcontainers MySQL, 고정 `Clock`, 외부 API는 가짜 객체 |
+| `perf` | 성능 측정 | SQL 로그 끔, 로그 레벨 `WARN` (Ticksy에서 SQL 로그가 측정값을 흐린 경험) |
+| `prod` | 배포 서버 | 정산 주기 `WEEKLY` 고정, 로그 레벨 `INFO` |
+
+### 설정 파일
+
+| 파일 | 내용 | Git |
+|---|---|---|
+| `application.yml` | 모든 프로필에 공통인 설정. **비밀값 없음** | 올림 |
+| `application-{프로필}.yml` | 프로필별로 다른 설정. **비밀값 없음** | 올림 |
+| `.env` | 비밀값의 실제 값 | **올리지 않음** (`.gitignore`) |
+| `.env.example` | `.env`에 들어갈 키 이름만, 값은 비움 | 올림 |
+
+- 비밀값은 설정 파일에 `${DB_PASSWORD}`처럼 환경변수 이름으로만 씁니다.
+- **비밀값에 기본값을 넣지 않습니다.** `${DB_PASSWORD:1234}`처럼 쓰면 그 기본값이 Git에 남습니다.
+  값이 없으면 서버가 켜지지 않는 게 맞습니다. 빠진 걸 바로 알 수 있기 때문입니다.
+- `.env`의 키를 추가하면 `.env.example`에도 같은 PR에서 추가합니다.
+
+이유: Ticksy에서는 비밀값이 `application.yml`에 들어가 있어서, 파일을 고칠 때마다 커밋에 섞이지 않게 신경 써야 했습니다. (NFR-SEC-06)
+
+### 환경변수 목록
+
+| 키 | 용도 | 비고 |
+|---|---|---|
+| `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | DB 접속 | |
+| `JWT_SECRET` | 토큰 서명 | |
+| `ACCOUNT_ENCRYPTION_KEY_V1` | 계좌번호 암호화 키 1번 (POL-37). 32바이트를 Base64로 | **잃어버리면 그 키로 잠근 계좌번호를 복구할 수 없음.** 서버 밖에도 따로 보관. 키를 바꾸면 `_V2`를 추가하고 `_V1`은 지우지 않음 |
+| `TOSS_SECRET_KEY` | 결제 승인, 취소 | |
+| `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 로그인 | 리다이렉트 주소는 로컬과 서버가 다름 |
+| `MOCK_BANK_URL` | 모의 은행 주소 | |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana 관리자 | Docker Compose에서 사용 |
+
+프론트(`frontend/.env`)
+
+| 키 | 용도 |
+|---|---|
+| `VITE_API_BASE_URL` | 백엔드 주소. 기본은 상대 경로 `/api` (14장). 배포 방식을 정한 뒤 필요할 때만 씀 |
+| `VITE_TOSS_CLIENT_KEY` | 결제창 (공개 키) |
+
+- **`VITE_`로 시작하는 값은 빌드 결과물에 그대로 들어가서 누구나 볼 수 있습니다.** 공개해도 되는 값만 넣습니다. 시크릿 키는 절대 넣지 않습니다.
+
+### 정책 숫자
+
+정산 주기, 자동 구매 확정 일수, 지급 최대 시도 횟수, 외부 API 제한 시간처럼 정책에 나오는 숫자는 코드에 직접 쓰지 않습니다.
+`@ConfigurationProperties` 클래스로 묶고, 값은 설정 파일에 둡니다. (정책 문서의 설정값 목록과 이름을 맞춤)
+
+이유: 정책이 바뀌었을 때 고칠 곳이 한 군데여야 합니다. 테스트에서 값을 바꿔 경계 상황을 만들기도 쉽습니다.
+
+### 16장 부록: 설정 파일 예시
+
+> 한 줄 요약: **설정 파일에는 값이 어디서 오는지(환경변수 이름)만 쓰고, 실제 비밀값은 Git에 올라가지 않는 `.env`에만 둔다.**
+> 아래 이름과 값은 예시입니다. 뼈대를 만들 때 실제 설정에 맞춰 고칩니다.
+
+#### `application.yml` (공통, Git에 올림)
+
+```yaml
+spring:
+  application:
+    name: ttak
+
+  # DB 접속 정보: 전부 환경변수로 받고, 기본값은 넣지 않음
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+
+  # 테이블은 전부 Flyway 파일로만 만듦
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  batch:
+    job:
+      enabled: false            # 서버가 켜질 때 배치가 저절로 실행되지 않게
+    jdbc:
+      initialize-schema: never  # 배치 메타 테이블도 Flyway 파일로 만듦 (V-04에서 확인)
+
+  jackson:
+    time-zone: Asia/Seoul
+
+  # 카카오 로그인: 키는 환경변수, 공개된 주소만 직접 씀
+  security:
+    oauth2:
+      client:
+        registration:
+          kakao:
+            client-id: ${KAKAO_CLIENT_ID}
+            client-secret: ${KAKAO_CLIENT_SECRET}
+            redirect-uri: ${KAKAO_REDIRECT_URI}
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_post
+            scope: profile_nickname
+        provider:
+          kakao:
+            authorization-uri: https://kauth.kakao.com/oauth/authorize
+            token-uri: https://kauth.kakao.com/oauth/token
+            user-info-uri: https://kapi.kakao.com/v2/user/me
+            user-name-attribute: id
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+
+# 우리 프로젝트 설정 (@ConfigurationProperties로 받음)
+ttak:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 30m
+    refresh-token-ttl: 14d
+
+  crypto:
+    active-key-version: 1                    # 새로 암호화할 때 쓰는 키 버전 (설계 재검토 E-06)
+    keys:
+      1: ${ACCOUNT_ENCRYPTION_KEY_V1}        # POL-37. 복호화는 저장된 버전의 키로
+
+  toss:
+    base-url: https://api.tosspayments.com
+    secret-key: ${TOSS_SECRET_KEY}
+    connect-timeout: 3s                      # POL-30
+    read-timeout: 10s                        # 결제 승인·취소·단건 조회 (화면 요청)
+    reconciliation-read-timeout: 90s         # 대사 배치의 거래·정산 조회. Toss 안내 최대 60초 (POL-25, 30)
+
+  bank:
+    base-url: ${MOCK_BANK_URL}
+    connect-timeout: 3s
+    read-timeout: 10s
+
+  # 데모 계정 (FR-AUTH-07, 설계 재검토 S-10). 비밀번호가 아니라 아이디만이라 비밀값 아님
+  demo:
+    login-ids: demo_buyer, demo_seller
+    max-products: 20                         # 데모 판매자 상품 개수 상한
+    protected-product-ids: 1, 2, 3           # 삭제·판매 중지할 수 없는 기본 상품 (시드 SQL의 ID와 맞춤)
+
+  # 정책 숫자: 코드에 직접 쓰지 않고 여기서 받음
+  policy:
+    settlement-cycle: WEEKLY                 # POL-14
+    auto-confirm-days: 7                     # POL-09
+    delivery-min-days-after-ship: 1          # POL-09
+    payout-max-attempts: 3                   # POL-20
+    fee-rate-max-bps: 3000                   # POL-03 (30%)
+    fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
+```
+
+- 비밀값은 전부 `${...}`로만 받고 기본값을 넣지 않습니다.
+- Toss·카카오 API 주소처럼 원래 공개된 값은 직접 씁니다.
+- 정책 숫자는 설정 파일에 두고 옆에 정책 ID를 답니다.
+
+#### `application-local.yml` (내 PC, Git에 올림)
+
+```yaml
+ttak:
+  policy:
+    settlement-cycle: DAILY       # 개발할 때만 매일 정산으로 테스트 (POL-14)
+
+logging:
+  level:
+    com.ttak: DEBUG                # MyBatis 매퍼의 SQL도 DEBUG에서 보임
+```
+
+#### `application-prod.yml` (배포 서버, Git에 올림)
+
+```yaml
+ttak:
+  policy:
+    settlement-cycle: WEEKLY      # 운영은 주정산 고정
+
+management:
+  endpoint:
+    health:
+      show-details: never         # 서버 내부 정보를 밖에 보여주지 않음
+
+logging:
+  level:
+    root: INFO
+```
+
+프로필 파일에는 비밀값이 없고, 프로필마다 다른 동작만 적습니다. `perf`도 같은 방식입니다. (SQL 로그 끔, 로그 레벨 `WARN`)
+
+#### `src/test/resources/application-test.yml` (자동 테스트, Git에 올림)
+
+```yaml
+# DB는 Testcontainers가 띄운 MySQL이 자동으로 연결됨 (@ServiceConnection)
+ttak:
+  jwt:
+    secret: test-only-jwt-secret-not-used-anywhere-else-0000000000
+  crypto:
+    active-key-version: 1
+    keys:
+      1: dGVzdC1vbmx5LWtleS0wMDAwMDAwMDAwMDAwMDAwMDA=   # 테스트 전용 가짜 키 (32바이트 Base64)
+  toss:
+    secret-key: test_sk_fake
+  bank:
+    base-url: http://localhost:0
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          kakao:
+            client-id: test-kakao-client-id
+            client-secret: test-kakao-client-secret
+            redirect-uri: http://localhost/test
+```
+
+**규칙의 유일한 예외입니다.** GitHub Actions에는 `.env`가 없어서, 테스트 전용 **가짜 값**을 직접 적습니다.
+- 실제 서비스 어디에서도 쓰지 않는 값이라 유출돼도 피해가 없습니다.
+- `test-`, `fake`처럼 누가 봐도 가짜인 이름을 씁니다. 실제 키를 복사해 넣는 실수를 막기 위해서입니다.
+- **실제 키(테스트 키 포함)는 이 파일에 절대 넣지 않습니다.** Toss 테스트 시크릿 키도 실제 키입니다.
+
+#### `.env.example` (Git에 올림)
+
+```dotenv
+# 이 파일을 복사해서 .env를 만들고 값을 채우세요.
+# .env는 절대 Git에 올리지 않습니다.
+
+SPRING_PROFILES_ACTIVE=local
+
+# DB
+DB_URL=
+DB_USERNAME=
+DB_PASSWORD=
+
+# 인증
+JWT_SECRET=
+KAKAO_CLIENT_ID=
+KAKAO_CLIENT_SECRET=
+KAKAO_REDIRECT_URI=
+
+# 암호화 (잃어버리면 저장된 계좌번호를 복구할 수 없음. 서버 밖에도 따로 보관)
+ACCOUNT_ENCRYPTION_KEY_V1=
+
+# 외부 API
+TOSS_SECRET_KEY=
+MOCK_BANK_URL=
+
+# 모니터링
+GRAFANA_ADMIN_PASSWORD=
+```
+
+키 이름만 있고 값은 비어 있습니다. 저장소를 받은 사람에게 "어떤 값을 채워야 서버가 켜지는지" 알려주는 안내서입니다.
+
+#### `.env` (내 PC와 서버에만 있음, **Git에 절대 올리지 않음**)
+
+```dotenv
+SPRING_PROFILES_ACTIVE=local
+
+DB_URL=jdbc:mysql://localhost:3306/ttak?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+DB_USERNAME=ttak_app
+DB_PASSWORD=<내 DB 비밀번호>
+
+JWT_SECRET=<32바이트 이상 무작위 문자열>
+KAKAO_CLIENT_ID=<카카오 개발자 콘솔의 REST API 키>
+KAKAO_CLIENT_SECRET=<카카오 개발자 콘솔의 Client Secret>
+KAKAO_REDIRECT_URI=http://localhost:8080/login/oauth2/code/kakao
+
+ACCOUNT_ENCRYPTION_KEY_V1=<32바이트 무작위 값을 Base64로>
+
+TOSS_SECRET_KEY=<토스 개발자센터의 테스트 시크릿 키>
+MOCK_BANK_URL=http://localhost:8081
+
+GRAFANA_ADMIN_PASSWORD=<원하는 비밀번호>
+```
+
+- `DB_USERNAME`은 `root`가 아니라 **이 프로젝트 전용 계정**(`ttak_app`)을 만들어 씁니다. 비밀번호가 새도 다른 DB까지 위험해지지 않습니다.
+- 서버의 `.env`는 서버에서 직접 만듭니다. Git이나 메신저로 옮기지 않습니다.
+
+#### 값이 앱에 들어가는 경로
+
+| 환경 | `.env`를 누가 읽나 |
+|---|---|
+| 로컬 (IntelliJ에서 실행) | `spring-dotenv`가 프로젝트 폴더의 `.env`를 읽음 (Ticksy와 같은 방식) |
+| 배포 서버 | `docker-compose.yml`의 `env_file: .env`가 컨테이너에 넣음 |
+| GitHub Actions | `.env` 없음. `application-test.yml`의 가짜 값으로 테스트 |
+
+---
+
+## 17. 배치
+
+### 이름
+
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| Job | **대상 + 동작 + `Job`** | 아래 표 |
+| Step | Job 이름에서 `Job`을 `Step`으로 | `settlementFirstConfirmStep` |
+| 설정 클래스 | Job 이름 + `Config` (첫 글자 대문자) | `settlement/batch/SettlementFirstConfirmJobConfig` |
+
+| 배치 | Job 이름 | 패키지 |
+|---|---|---|
+| 자동 구매 확정 | `purchaseAutoConfirmJob` | `confirm/batch` |
+| 정산 1차 확정 | `settlementFirstConfirmJob` | `settlement/batch` |
+| 정산 2차 확정 | `settlementSecondConfirmJob` | `settlement/batch` |
+| 지급 | `payoutJob` | `payout/batch` |
+| 대사 | `reconciliationJob` | `reconciliation/batch` |
+
+**"확정"이 들어가는 이름에는 반드시 무엇의 확정인지(`purchase` 또는 `settlement`)를 앞에 붙입니다.**
+이유: 이 프로젝트에는 확정이 세 가지(구매 확정, 정산 1차 확정, 정산 2차 확정) 있어서, 이름만 보고 어떤 확정인지 알 수 있어야 합니다.
+Job 이름은 관리자 수동 실행 주소와 Spring Batch 실행 이력(`BATCH_JOB_INSTANCE.JOB_NAME`)에 그대로 남기 때문에, **서버에서 한 번 실행한 뒤에는 바꾸지 않습니다.** (설계 재검토 A-02)
+
+### 실행 인자
+
+- **Job 안에서 "지금"을 구하지 않습니다.** 처리할 기간이나 기준 날짜는 인자로 받습니다. (POL-28)
+
+| 인자 | 쓰는 Job | 값 |
+|---|---|---|
+| `periodStart` | 1차·2차 확정 | 정산 기간 시작일 (월요일, `LocalDate`) |
+| `targetDate` | 자동 구매 확정, 지급, 대사 | 기준 날짜 (`LocalDate`) |
+| `requestedAt` | 수동 실행일 때만 | 실행 요청 시각. 같은 기간을 새 실행으로 만들기 위함 (POL-28) |
+
+- `Clock`으로 현재 시각을 구해서 인자를 만드는 건 **스케줄러**가 합니다. Job은 받은 인자만 씁니다.
+  이유: 인자만 바꾸면 지난 기간도 똑같이 다시 처리할 수 있고, 테스트에서 시각을 조작할 필요가 없습니다.
+
+### 실행
+
+- 실행은 `JobOperator`로 합니다. `JobLauncher`는 쓰지 않습니다. (`tech-stack.md` 2.3)
+- 스케줄러(`@Scheduled`)는 인자를 만들어 Job을 시작하는 일만 합니다. 업무 로직을 넣지 않습니다. 시간대는 `zone = "Asia/Seoul"`로 적습니다.
+- **같은 기간의 같은 Job이 실행 중이면 새로 시작하지 않습니다.** (POL-29)
+  수동 실행은 `requestedAt` 때문에 인자가 달라서 Spring Batch가 중복으로 보지 않습니다. 그래서 시작 전에 `JobRepository`로 실행 중인 같은 기간의 실행이 있는지 직접 확인합니다.
+
+### 트랜잭션과 실패 격리
+
+- **판매자 한 명의 처리를 트랜잭션 하나로 합니다.** (POL-29) 한 판매자가 실패해도 다른 판매자는 계속 처리합니다.
+- 실패한 판매자는 건너뛰고 `settlement_failure`에 원인을 남깁니다. 다음 실행 때 다시 처리 대상이 됩니다.
+- 구현 방식(chunk 크기 1 + 건너뛰기, 또는 판매자별 서비스 호출)은 뼈대를 만들 때 정하고, 정한 이유를 `docs/decisions/`에 남깁니다.
+
+### 처리 대상 읽기
+
+- **처리 대상은 데이터 상태로 고릅니다.** (아직 정산되지 않은 항목, POL-16) 실행 기록에 기대지 않습니다.
+- **처리하면 결과가 바뀌는 조건으로 `LIMIT ... OFFSET` 페이지 읽기를 하지 않습니다.**
+  1페이지를 처리하면 그 행들이 조건에서 빠져서, 2페이지를 읽을 때 처리하지 않은 행을 건너뜁니다.
+  `WHERE seller_id > #{lastSellerId} ORDER BY seller_id LIMIT #{size}`처럼 마지막으로 읽은 키 다음부터 읽습니다.
+
+### 중복 방지
+
+- 마지막 방어선은 DB 유니크 제약입니다. (`(seller_id, period_start)` 등, NFR-INT-01)
+- 유니크 제약 위반은 "이미 처리된 것"으로 보고 `WARN` 로그를 남긴 뒤 건너뜁니다. 실패로 세지 않습니다.
+
+### 외부 호출이 있는 배치 (지급)
+
+1. 지급 시도를 먼저 저장하고 커밋합니다. (멱등 키 포함, POL-20)
+2. 트랜잭션 밖에서 모의 은행을 호출합니다. (POL-30)
+3. 결과를 새 트랜잭션에서 저장합니다. 응답이 없으면 `UNKNOWN`으로 저장하고 새 시도를 만들지 않습니다.
+
+순서를 바꾸면 은행에는 돈이 나갔는데 우리 쪽 기록이 없는 상황이 생길 수 있습니다.
+
+### 로그와 테스트
+
+- 시작·종료, 처리 건수, 실패 판매자 수를 `INFO`로 남깁니다. 로그에는 Job 실행 ID와 판매자 ID를 함께 남깁니다. (NFR-OBS-03)
+- Job마다 아래 세 가지는 반드시 테스트합니다.
+  - 같은 인자로 두 번 실행해도 결과가 한 번만 생기는지 (POL-29)
+  - 중간에 실패한 뒤 다시 실행하면 처리된 판매자는 건너뛰고 나머지만 처리하는지 (NFR-AVL-01)
+  - 기간 경계: 일요일 23:59:59의 항목은 들어가고 월요일 00:00:00의 항목은 빠지는지
+
+---
+
+## 18. DB 이름과 SQL
+
+ERD의 공통 규칙(`docs/erd.md` 0장)을 따르고, 거기 없는 이름은 아래 규칙으로 짓습니다.
+
+### 컬럼
+
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| 기본 키 | `테이블명_id` | `settlement_id` |
+| 외래 키 | 참조하는 테이블의 기본 키 이름 그대로 | `seller_id` |
+| 시각 (`DATETIME`) | `_at` | `confirmed_at`, `paid_at` |
+| 날짜 (`DATE`) | `_date`. 기간은 `_start`, `_end` | `target_date`, `period_start` |
+| 금액 | `_amount` | `fee_amount` |
+| 요율 | `_bps` (1% = 100) | `fee_rate_bps` |
+| 상태 | `status` | |
+
+참·거짓 컬럼은 가능하면 만들지 않고 상태 컬럼으로 표현합니다. (예외: 부분 유니크를 위한 `active_flag`)
+
+### 제약과 인덱스
+
+| 대상 | 규칙 | 예시 |
+|---|---|---|
+| 유니크 | `uk_테이블_설명` | `uk_settlement_seller_period` |
+| 인덱스 | `idx_테이블_컬럼들` | `idx_settlement_item_status_confirmed` |
+| 외래 키 | `fk_테이블_참조테이블` | `fk_settlement_seller` |
+| 체크 | `ck_테이블_설명` | `ck_member_login_method` |
+
+- 이름은 MySQL 제한인 64자를 넘지 않게 줄여 씁니다.
+- 이유: 제약 위반 오류 메시지에 제약 이름이 나옵니다. 이름만 보고 어떤 규칙이 막았는지 알 수 있어야 합니다.
+
+### 테이블 만들기
+
+- 엔진은 `InnoDB`, 문자셋은 `utf8mb4`, 정렬 방식은 `utf8mb4_0900_ai_ci`로 적습니다. 서버 기본값에 기대지 않습니다.
+- 모든 테이블과 컬럼에 `COMMENT`를 답니다. ERD의 설명과 같은 내용입니다.
+
+### Flyway 파일
+
+- 위치: `src/main/resources/db/migration`
+- 이름: `V번호__동작_대상.sql` (예: `V1__create_member_tables.sql`, `V7__add_index_settlement_item.sql`)
+- 파일 하나에는 한 가지 목적의 변경만 넣습니다.
+- 데모 계정 데이터(FR-AUTH-07)는 마이그레이션 파일에 넣지 않고 `db/seed/`에 따로 둡니다. 초기화용 SQL도 같은 곳에 둡니다.
+  이유: 마이그레이션은 모든 환경에 한 번만 적용되는 스키마 변경이고, 데모 데이터는 다시 넣거나 지울 수 있어야 합니다.
+
+### SQL 작성
+
+- SQL 예약어는 대문자로 씁니다. (`SELECT`, `WHERE`)
+- `SELECT *`를 쓰지 않습니다. 필요한 컬럼만 적습니다.
+  이유: 컬럼이 추가되면 결과 매핑이 조용히 바뀌고, 필요 없는 데이터까지 읽습니다.
+- 목록 조회 SQL은 실행 계획(`EXPLAIN`)을 확인하고, 인덱스를 타지 않으면 이유를 PR에 적습니다.
+
+---
+
+## 19. 완료 기준
+
+기능 요구사항(FR) 하나는 아래를 모두 만족해야 "완료"입니다.
+하나라도 빠지면 PR을 합치지 않습니다.
+
+**코드**
+- [ ] 이 문서의 규칙을 지켰다
+- [ ] AI가 만든 코드를 한 줄씩 설명할 수 있다 (13장)
+
+**테스트**
+- [ ] 이름에 FR ID가 붙은 테스트가 있고 통과한다 (11장)
+- [ ] 성공하는 경우와, 실패해서 에러 코드가 나는 경우를 각각 하나 이상 테스트했다
+- [ ] 11장 "반드시 테스트하는 것"에 해당하면 그 테스트가 있다
+- [ ] GitHub Actions의 자동 테스트가 통과한다
+
+**문서**
+- [ ] API가 `docs/api.md`의 명세(요청, 응답, 에러 코드)와 같다. 다르게 만들었다면 같은 PR에서 명세를 고쳤다
+- [ ] 테이블을 바꿨다면 `docs/erd.md`와 Flyway 파일을 같은 PR에서 고쳤다
+- [ ] 정책에 없는 상황을 발견했다면 임의로 정하지 않고 `policy` 이슈로 남겼다
+
+**확인**
+- [ ] 화면이 있는 기능은 화면에서 직접 한 번 동작시켜 봤다
+- [ ] FR 체크리스트(구글 시트)의 상태를 바꿨다
+
+성능 목표(NFR-PERF)는 이 기준에 넣지 않습니다. 기능이 모인 뒤 따로 측정합니다.
+
+---
+
+## 20. 계좌번호 암호화
+
+POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토 E-06, S-12)
+
+| 항목 | 규칙 |
+|---|---|
+| 방식 | AES-256-GCM (`AES/GCM/NoPadding`) |
+| 저장 형식 | `[키 버전 1바이트][IV 12바이트][암호문 + 태그 16바이트]`를 `VARBINARY`에 그대로 |
+| IV | **암호화할 때마다 `SecureRandom`으로 새로 만듭니다. 고정값이나 재사용은 금지입니다** |
+| 키 | 버전별 환경변수 `ACCOUNT_ENCRYPTION_KEY_V1`, `_V2` … (32바이트, Base64) |
+| 암호화 | 설정의 `active-key-version` 키로 |
+| 복호화 | 저장된 첫 바이트(버전)를 보고 그 버전의 키로 |
+| 코드 위치 | 암호화·복호화는 클래스 하나(`AccountNumberCipher`)에만. 다른 곳에서 `Cipher`를 직접 쓰지 않습니다 |
+| 화면 | 가린 값(`account_number_masked`)만 보여주고, 원문은 지급 요청을 보낼 때만 복호화합니다 (POL-37) |
+
+**IV를 재사용하면 안 되는 이유**
+- 같은 계좌번호가 항상 같은 암호문이 되어, 풀지 않아도 "같은 계좌를 쓰는 판매자"를 알 수 있습니다.
+- GCM은 같은 키로 같은 IV를 두 번 쓰면 위조를 막는 태그가 깨집니다.
+
+**키 버전을 저장하는 이유**
+키가 새어나갔다고 의심되면 새 키(v2)를 추가하고 `active-key-version`을 2로 바꿉니다.
+새로 저장하는 값은 v2로 잠기고, 기존 값은 v1으로 계속 풀립니다. 서비스를 멈추지 않고 천천히 다시 잠글 수 있습니다.
+다시 잠그는 절차는 P3에 따로 문서로 만듭니다. 암호문은 `seller_account`와 `settlement` 두 테이블에 있습니다.
+
+**반드시 테스트하는 것**
+1. 같은 계좌번호를 두 번 암호화하면 결과가 다르다 (IV가 매번 바뀜)
+2. 암호문을 1바이트 바꾸면 복호화가 실패한다 (태그 확인)
+3. v1로 잠근 값을 v2가 추가된 뒤에도 풀 수 있다
+4. 복호화한 값이 원래 계좌번호와 같다
+
+---
+
+## 변경 이력
+
+| 버전 | 날짜 | 내용 |
+|---|---|---|
+| 0.1 | 2026-11-25 | 첫 작성 |
+| 0.2 | 2026-11-26 | API URL에서 버전(`/v1`) 제거 |
+| 0.3 | 2026-11-26 | 테스트 이름에 요구사항·정책 ID 붙이기, 반드시 테스트할 항목 2개 추가 |
+| 0.4 | 2026-11-26 | 프론트 기술 조합 명시, 15장(의존성과 DB 변경) 추가 |
+| 0.5 | 2026-11-26 | 16장(설정과 환경변수), 17장(배치), 18장(DB 이름과 SQL), 19장(완료 기준) 초안 추가 |
+| 0.6 | 2026-11-26 | 16장 맨 앞에 "민감한 정보는 GitHub에 올리지 않는다" 절대 규칙, 올리면 안 되는 것 목록, `.gitignore`, 실수로 올렸을 때 대응 추가 |
+| 0.7 | 2026-11-26 | 16장 부록(설정 파일·`.env` 예시) 추가. 배치 메타 테이블도 Flyway로 관리 (`initialize-schema: never`) |
+| 0.8 | 2026-11-26 | 1장 패키지 이름을 Ticksy와 같게 변경 (`api`·`application`·`infra` → `controller`·`service`·`mapper`·`dto`, 필요 시 `client`·`batch`). `domain` 분리는 유지 |
+| 0.9 | 2026-11-27 | 12장 브랜치 규칙: 코드 작성은 `dev` 기준, `main`·`dev` 직접 커밋 금지, 브랜치 종류와 이름(영어), 합치는 방식, GitHub 보호 규칙, `.gitattributes`, 처음 설정 순서 |
+| 1.0 | 2026-11-28 | 14장: API는 상대 경로 `/api`로 부르고 개발 중에는 Vite 프록시 사용 (설계 재검토 S-07) |
+| 1.1 | 2026-11-28 | 17장 배치 이름 확정: "대상 + 동작 + Job", 확정이 들어가면 `purchase`·`settlement`를 앞에 붙임 (설계 재검토 A-02) |
+| 1.2 | 2026-11-28 | 10장: 직접 찍지 않아도 새는 경로 L-1~L-6. 코드 항목은 처음부터, 설정 항목은 프로필로 나눔. 로그를 옮길 때 키 가리기, 로그 확인 테스트 (설계 재검토 S-17) |
+| 1.3 | 2026-11-28 | 20장 계좌번호 암호화(저장 형식, IV, 키 버전, 테스트) 추가, 키 환경변수를 버전별로 (설계 재검토 E-06, S-12) |
+| 1.4 | 2026-11-28 | 3장 금액 계산에 넘침 검사(`*Exact`), 9장 입력값 범위 표 추가 (설계 재검토 S-08) |
+| 1.5 | 2026-11-28 | 14장: 토큰 재발급은 탭 안에서 하나만 (설계 재검토 S-06) |
+| 1.6 | 2026-11-28 | 16장 부록: 데모 계정 설정(`settle.demo`) 추가 (설계 재검토 S-10) |
+| 1.7 | 2026-11-30 | 16장 부록: Toss 대사 조회 제한 시간 90초를 따로 둠 (Toss 테스트 확인 결과) |
+| 1.8 | 2026-11-30 | 프로젝트 이름 확정: ttak. 패키지 `com.ttak`, 설정 키 `ttak.*`, DB `ttak`, DB 계정 `ttak_app` |

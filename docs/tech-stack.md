@@ -1,0 +1,244 @@
+# 기술 스택과 버전
+
+이 프로젝트에서 쓰는 기술, 버전, 그리고 고른 이유를 적습니다.
+버전을 바꾸면 맨 아래 변경 이력에 남깁니다.
+
+---
+
+## 1. 버전을 정한 기준
+
+1. **지금 쓰고 있는 버전을 우선한다.** 새로 익힐 것을 줄이고, 시간은 정산 로직에 쓴다.
+2. **새로 정해야 하면 안정 버전 중 최신을 쓰되, 막 나온 `.0`은 피한다.**
+3. **지원 기간이 프로젝트와 면접 기간을 덮어야 한다.** 예외를 둘 때는 이유와 대책을 적는다. (MySQL)
+4. **버전은 정확히 고정하고, 프로젝트 중간에는 올리지 않는다.** 보안 패치(마지막 자리)만 올린다.
+   중간에 올리면 문제가 생겼을 때 버전 탓인지 내 코드 탓인지 구분할 수 없다.
+5. Docker 이미지는 `latest`를 쓰지 않고 버전 태그로 고정한다.
+
+---
+
+## 2. 백엔드
+
+| 기술 | 버전 | 이유 |
+|---|---|---|
+| Java | **21** | Ticksy와 같은 버전. 언어 버전까지 바꿀 이유가 없음 |
+| Spring Boot | **4.1.3** | 4.0은 2026-12-31에 무상 지원 종료. 4.2.0은 막 나온 `.0`이고 MyBatis Starter가 아직 대응하지 않음. 4.1은 2027-07-31까지 지원 |
+| Spring Batch | 6.0.x (Spring Boot가 관리) | 정산 배치 |
+| MyBatis Spring Boot Starter | **4.1.0** | Spring Boot 4.1에 맞춰 나온 버전 |
+| Gradle | 프로젝트 생성 시 start.spring.io가 넣어준 버전 | 생성 후 `gradle-wrapper.properties`의 버전을 이 문서에 적는다 |
+| MySQL | **8.0.42** | 아래 2.1 참고 |
+| Flyway | Spring Boot가 관리 | 아래 2.2 참고 |
+| jjwt | **0.12.5** | Ticksy와 같은 방식(jjwt + 직접 만든 `JwtFilter`) |
+| spring-dotenv | **5.1.0** | Ticksy와 같은 방식. 비밀값을 `.env`에 두고 Git에 올리지 않음 |
+| Lombok | Spring Boot가 관리 | `@Getter`, `@RequiredArgsConstructor`만 쓴다. `@Setter`, `@Data`는 쓰지 않는다 (setter로 상태 변경 금지) |
+
+### Spring Boot 스타터
+
+| 스타터 | 용도 |
+|---|---|
+| `spring-boot-starter-webmvc` | REST API |
+| `spring-boot-starter-security` | 인증·인가 |
+| `spring-boot-starter-security-oauth2-client` | 카카오 로그인 (스타터 이름은 프로젝트 생성 시 확인) |
+| `spring-boot-starter-validation` | 요청값 검증 |
+| `spring-boot-starter-batch-jdbc` | **배치. `-batch`가 아니라 `-batch-jdbc`** (아래 2.3 참고) |
+| `spring-boot-starter-flyway` + `flyway-mysql` | DB 스키마 버전 관리. 둘 다 넣어야 함 |
+| `spring-boot-starter-actuator` + `micrometer-registry-prometheus` | 모니터링 지표 |
+| `mybatis-spring-boot-starter` | DB 접근 |
+| `mysql-connector-j` | MySQL 드라이버 |
+
+### build.gradle 의존성 (P1)
+
+위 표를 `build.gradle`로 옮기면 아래와 같다. 버전이 없는 줄은 Spring Boot가 버전을 관리한다.
+스타터(`spring-boot-starter-*`)가 아닌 것(MyBatis, jjwt, Lombok 등)도 함께 들어간다.
+실제 이름과 버전은 프로젝트를 만들 때 확인해서 이 블록을 고친다. (V-02, V-03, V-07, V-08)
+
+```groovy
+dependencies {
+    // 웹, 보안, 검증
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+    // DB, 배치
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
+    implementation 'org.springframework.boot:spring-boot-starter-batch-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.flywaydb:flyway-mysql'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+
+    // 모니터링
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
+
+    // JWT (Ticksy와 같음)
+    implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.5'
+
+    // .env 읽기 (Ticksy와 같음)
+    implementation 'me.paulschwarz:spring-dotenv:5.1.0'
+
+    // Lombok: 스타터가 아닌 별도 라이브러리. 컴파일할 때만 필요해서 compileOnly + annotationProcessor
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    // 테스트
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
+    testImplementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-mysql'
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor 'org.projectlombok:lombok'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+```
+
+### 테스트
+
+| 기술 | 비고 |
+|---|---|
+| `spring-boot-starter-test` | JUnit 6, AssertJ, Mockito |
+| `spring-security-test` | 인증이 필요한 API 테스트 |
+| `mybatis-spring-boot-starter-test` 4.1.0 | 매퍼 테스트 |
+| `spring-boot-testcontainers` + `testcontainers-mysql` | 실제 MySQL로 테스트. 이미지는 `mysql:8.0.42` |
+
+Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`org.testcontainers:mysql` → `org.testcontainers:testcontainers-mysql`)
+
+### P2에 추가
+
+| 기술 | 용도 | 비고 |
+|---|---|---|
+| springdoc-openapi | Swagger 화면 | Ticksy에서 3.0.3을 Spring Boot 4.0으로 사용. 4.1 지원 버전은 추가할 때 확인 |
+| JaCoCo | 테스트 커버리지 | NFR-MNT-03 |
+| WireMock | Toss 응답을 흉내 내는 테스트 | 추가할 때 Spring Boot 4.1 지원 확인 |
+| Apache POI | 엑셀 다운로드 | FR-STL-11 |
+
+### 2.1 MySQL 8.0.42를 고른 이유
+
+- **선택 이유**: 이미 로컬에 설치해 쓰고 있는 버전이라 환경 구성과 학습 부담이 가장 적다.
+- **알고 있는 위험**: MySQL 8.0은 2026년 4월(8.0.46)에 지원이 끝나 보안 패치를 더 받을 수 없다.
+- **위험 줄이기**: 배포 서버에서 DB 포트(3306)를 외부에 열지 않는다. Docker 내부 네트워크에서 앱만 접근한다.
+- **버전 맞추기**: 로컬, 테스트(Testcontainers), 배포 서버 모두 8.0.42를 쓴다.
+- **향후 과제**: 8.4 LTS로 올리는 절차를 별도 문서로 정리한다.
+- ERD에서 쓰는 기능(CHECK 제약, 생성 컬럼을 이용한 부분 유니크, `utf8mb4_0900_ai_ci`)은 모두 8.0.42에서 동작한다.
+
+### 2.2 Flyway를 넣은 이유
+
+- 설계 단계에서 ERD가 이미 5번 바뀌었다. 개발 중에도 바뀔 텐데, `schema.sql` 하나로 관리하면 로컬, 테스트, 서버의 DB가 서로 달라지기 쉽다.
+- Ticksy에서 `data.sql`이 서버를 켤 때마다 다시 실행되는 문제를 겪었다. Flyway는 이미 적용한 변경을 DB에 기록해서 두 번 실행하지 않는다.
+- 파일 이름 규칙: `V1__create_member.sql`처럼 `V번호__설명.sql`. **한 번 적용한 파일은 고치지 않고, 새 파일을 추가한다.**
+- **Spring Batch 메타 테이블도 Flyway 파일로 만든다.** (`spring.batch.jdbc.initialize-schema: never`)
+  Spring Batch가 제공하는 MySQL용 생성 SQL을 첫 마이그레이션 파일에 넣는다. 테이블을 만드는 주체를 Flyway 하나로 두기 위해서다. (V-04에서 확인)
+- 데모 계정 데이터(FR-AUTH-07)는 스키마와 섞지 않고 `db/seed/`에 따로 둔다. (`conventions.md` 18장)
+
+### 2.3 Spring Boot 4에서 주의할 것
+
+인터넷 예제나 AI가 만든 코드는 Spring Boot 3 방식인 경우가 많다. 아래는 그대로 쓰면 안 된다.
+
+| 주의할 것 | 내용 |
+|---|---|
+| **배치 실행 이력이 저장되지 않음** | `spring-boot-starter-batch`만 쓰면 이력을 메모리에만 두는 저장소가 쓰인다. 오류 없이 재시작과 실행 이력(POL-28, 29)만 조용히 동작하지 않는다. **`spring-boot-starter-batch-jdbc`를 쓴다** |
+| `JobLauncher`는 쓰지 않음 | 지원 중단 예정. 배치 실행은 `JobOperator`, 이력 조회는 `JobRepository`를 쓴다 |
+| JSON 라이브러리가 Jackson 3 | 패키지가 `tools.jackson`으로 바뀌었다. 예제의 `com.fasterxml.jackson` import를 그대로 쓰지 않는다. (어노테이션은 예외가 있으니 컴파일 결과로 확인) |
+| 테스트는 JUnit 6 | JUnit 4(`org.junit.Test`)를 쓰지 않는다 |
+| Testcontainers 2.x | 모듈 이름에 `testcontainers-` 접두사 |
+| 스타터 이름 변경 | `spring-boot-starter-web`이 아니라 `spring-boot-starter-webmvc` |
+
+---
+
+## 3. 프론트엔드
+
+프론트는 이 프로젝트의 평가 대상이 아니다. **새로 배우는 시간을 최소로** 하는 것을 기준으로, Ticksy에서 쓴 조합을 그대로 쓴다.
+빌드 도구만 바뀐다. Ticksy에서 쓴 Create React App은 지원이 중단됐기 때문에 Vite로 간다.
+
+| 기술 | 버전 | 이유 |
+|---|---|---|
+| Node.js | **22.15.0** | 지금 쓰는 버전. Vite 8의 조건(22.12 이상)을 만족. 2027년 4월까지 지원 |
+| npm | **10.9.2** | 지금 쓰는 버전 |
+| Vite | 8.x | 프로젝트 생성 시 버전 고정 |
+| React | 19.x | Ticksy와 같음 |
+| TypeScript | Vite 템플릿 기본값(5.x) | Ticksy의 4.9에서 올라감. `strict` 모드 사용 |
+| React Router | 7.x | Ticksy와 같음 |
+| **MUI** | 9.x | Ticksy와 같음. 관리자 표는 무료인 MUI X Data Grid(정렬, 필터, 페이지 나누기)를 쓴다 |
+| **Zustand** | 5.x | Ticksy와 같음. 로그인 정보처럼 화면에만 있는 상태 |
+| axios | 1.x | Ticksy와 같음. API 호출은 `src/api/`에 모은다 |
+| dayjs | 1.x | Ticksy와 같음. 날짜 표시 |
+| Toss Payments SDK | 결제창 | Ticksy와 같음 |
+| Vitest | 테스트 (핵심 화면만) | Vite와 함께 쓰는 테스트 도구 |
+
+**넣지 않은 것**
+
+| 기술 | 넣지 않은 이유 |
+|---|---|
+| Ant Design | 관리자 화면에는 잘 맞지만 새로 익혀야 함. MUI로도 충분함 |
+| TanStack Query | 서버 데이터 관리에 좋지만 새로 익혀야 함. Ticksy 방식(axios + 상태)으로도 충분함. 화면 코드가 반복되어 불편해지면 그때 다시 검토 |
+| Redux | 화면끼리 공유하는 상태가 적어서 할 일이 없음. Zustand로 충분함 |
+| Tailwind | MUI가 스타일까지 제공함. 함께 쓰면 스타일 방식이 두 가지가 되고 서로 부딪힘 |
+
+---
+
+## 4. 인프라와 운영
+
+| 기술 | 버전 | 비고 |
+|---|---|---|
+| Docker | **28.5.1** (로컬 Docker Desktop) | 배포 서버도 28.x로 맞춘다. 최신(29.x)이 설치되지 않게 버전을 지정해서 설치 |
+| Docker Compose | **2.40.3** | MySQL, 앱, 모의 은행, Prometheus, Grafana, Caddy |
+| 앱 실행 이미지 | `eclipse-temurin:21` 계열 | 태그는 배포할 때 고정. ARM 지원 |
+| MySQL 이미지 | `mysql:8.0.42` | 로컬 설치 버전과 같음 |
+| Caddy | 추가할 때 최신 안정 버전으로 고정 | HTTPS 인증서 자동 발급 |
+| DuckDNS | - | 무료 도메인 |
+| GitHub Actions | - | 테스트 자동 실행, 배포 |
+| Prometheus, Grafana | 추가할 때 최신 안정 버전으로 고정 | 모니터링, 알림 |
+| k6 | **2.4.0** | 성능 측정 |
+| 배포 서버 | Oracle Cloud 무료 ARM (2 OCPU, 12GB) | 서버의 CPU가 ARM이라 Docker 이미지가 ARM을 지원해야 함 |
+| 프론트 배포 | Vercel | |
+
+---
+
+## 5. 개발 환경
+
+| 항목 | 내용 |
+|---|---|
+| OS | Windows |
+| JDK | Oracle JDK 21.0.2 |
+| IDE | IntelliJ IDEA 2025.1.4.1 Community |
+| DB 도구 | MySQL Workbench |
+
+**JDK 참고**: 로컬은 Oracle JDK 21.0.2, 서버는 Temurin 21 이미지를 쓴다.
+둘 다 같은 OpenJDK 소스로 만든 Java 21이라 코드 동작은 같다.
+로컬 JDK는 보안 패치가 오래된 버전이지만 개발용으로만 쓰고, 외부에 공개되는 서버는 최신 패치가 들어간 이미지를 쓴다.
+
+---
+
+## 6. 검증 상태
+
+버전 조합은 문서로 확인했지만, 실제로 빌드하거나 실행해서 확인한 것은 아니다.
+확인하면 상태를 바꾸고 날짜를 적는다. 안 되면 원인과 바꾼 버전을 변경 이력에 남긴다.
+
+| # | 확인할 것 | 언제 | 상태 |
+|---|---|---|---|
+| V-01 | **Oracle 무료 ARM 서버를 실제로 만들 수 있는지** (자리가 없어서 생성이 안 되는 경우가 흔함) | 지금 | ⬜ 미확인 |
+| V-02 | Spring Boot 4.1.3 + MyBatis Starter 4.1.0 + `batch-jdbc` + Java 21로 서버가 켜지는지 | 프로젝트 생성 | ⬜ 미확인 |
+| V-03 | Flyway + MySQL 8.0.42로 마이그레이션이 되는지 (무료판의 오래된 DB 버전 지원 정책, `flyway-mysql` 모듈) | 프로젝트 생성 | ⬜ 미확인 |
+| V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | ⬜ 미확인 |
+| V-05 | IntelliJ 2025.1에서 Gradle 프로젝트가 정상으로 불러와지는지 | 프로젝트 생성 | ⬜ 미확인 |
+| V-06 | Testcontainers로 `mysql:8.0.42`를 띄우는 테스트가 Windows Docker Desktop에서 도는지 | 프로젝트 생성 | ⬜ 미확인 |
+| V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | ⬜ 미확인 |
+| V-08 | 카카오 로그인 스타터 이름과 설정 방식 | 로그인 기능 개발 | ⬜ 미확인 |
+| V-09 | MUI 9과 맞는 MUI X Data Grid 버전 | 프론트 생성 | ⬜ 미확인 |
+| V-10 | springdoc, WireMock, Apache POI의 Spring Boot 4.1 지원 | P2 추가 시 | ⬜ 미확인 |
+| V-11 | `mysql:8.0.42`, Caddy, Prometheus, Grafana 이미지가 ARM에서 도는지 | 배포 | ⬜ 미확인 |
+| V-12 | 카카오 리다이렉트 주소가 로컬과 DuckDNS 주소 모두에서 동작하는지 | 배포 | ⬜ 미확인 |
+
+V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스트 하나를 돌리면** 한 번에 확인된다. 프로젝트 뼈대를 만들 때 첫 작업으로 한다.
+
+---
+
+## 변경 이력
+
+| 버전 | 날짜 | 내용 |
+|---|---|---|
+| 0.1 | 2026-11-26 | 첫 작성 |
+| 0.2 | 2026-11-26 | build.gradle 의존성 블록 추가 (스타터와 일반 라이브러리 구분이 헷갈리지 않도록) |
+| 0.3 | 2026-11-26 | 배치 메타 테이블을 Flyway로 관리하기로 결정, 데모 데이터 위치 확정 |
