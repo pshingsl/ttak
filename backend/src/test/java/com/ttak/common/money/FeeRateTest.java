@@ -53,5 +53,4 @@ public class FeeRateTest {
         assertThatThrownBy(() -> twelvePercent.feeOf(Money.of(Long.MAX_VALUE)))
                 .isInstanceOf(ArithmeticException.class);
     }
-
 }

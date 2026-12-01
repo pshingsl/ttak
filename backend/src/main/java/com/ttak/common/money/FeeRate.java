@@ -5,6 +5,7 @@ package com.ttak.common.money;
  * 소수점 없이 정수로 저장해서 요율 계산에 오차가 생기지 않게 한다.
  * */
 public record FeeRate(int basisPoints) {
+
     private static final int ONE_HUNDRED_PERCENT = 10_000;
 
     /*
@@ -19,8 +20,8 @@ public record FeeRate(int basisPoints) {
         }
     }
 
-    public static FeeRate ofBasisPoints(int basisPoints) {
-        return new FeeRate(basisPoints);
+    public static FeeRate ofBasisPoints(int basisPoists) {
+        return new FeeRate(basisPoists);
     }
 
     /*
