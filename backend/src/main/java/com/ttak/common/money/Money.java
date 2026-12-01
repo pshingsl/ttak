@@ -1,10 +1,10 @@
 package com.ttak.common.money;
 
 /**
-* 금액. 원 단위 정수 (POL-02)
-* 정산에서는 환불 차감, 이월 때문에 음수가 나올 수 있어서 음수를 허용한다.
-* 계산은 Exact 메서드로 해서 long 범위를 넘으면 조용히 틀린 값 대신 예외 발생(S-08)
-*/
+ * 금액. 원 단위 정수 (POL-02).
+ * 정산에서는 환불 차감, 이월 때문에 음수가 나올 수 있어서 음수를 허용한다.
+ * 계산은 *Exact 메서드로 해서, long 범위를 넘으면 조용히 틀린 값이 되는 대신 예외가 난다 (S-08).
+ */
 public record Money(long value) {
 
     public static final Money ZERO = new Money(0);
@@ -25,6 +25,7 @@ public record Money(long value) {
         return new Money(Math.multiplyExact(value, multiplier));
     }
 
+    /** 부호를 바꾼다. 환불 차감 항목처럼 판매 금액을 음수로 기록할 때 쓴다. */
     public Money negate() {
         return new Money(Math.negateExact(value));
     }

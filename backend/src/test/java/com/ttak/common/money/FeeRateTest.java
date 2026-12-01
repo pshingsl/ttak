@@ -24,6 +24,12 @@ public class FeeRateTest {
     }
 
     @Test
+    @DisplayName("[POL-04] 아주 작은 금액은 수수료가 0원이 될 수 있다: 99원 × 0.01% = 0.0099원 → 0원")
+    void tinyFeeBecomesZero() {
+        assertThat(FeeRate.ofBasisPoints(1).feeOf(Money.of(99))).isEqualTo(Money.ZERO);
+    }
+
+    @Test
     @DisplayName("[POL-04] 환불 차감(음수 금액)의 수수료는 원래 수수료와 크기가 같다: -999원 → -119원")
     void negativeAmountIsSymmetric() {
         Money originalFee = twelvePercent.feeOf(Money.of(999));

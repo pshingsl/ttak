@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 public class MoneyTest {
 
     @Test
-    @DisplayName("[POL-02] 더하기와 빼기는 새 금액을 돌려주고 원래 금액은 바뀌지 않는다.")
+    @DisplayName("[POL-02] 더하기와 빼기는 새 금액을 돌려주고 원래 금액은 바뀌지 않는다")
     void plusAndMinusReturnNewMoney() {
         Money original = Money.of(10_000);
 
@@ -22,13 +22,13 @@ public class MoneyTest {
     }
 
     @Test
-    @DisplayName("[POL-02] 단가에 수량을 곱한다.")
+    @DisplayName("[POL-02] 단가에 수량을 곱한다")
     void times() {
         assertThat(Money.of(12_500).times(3)).isEqualTo(Money.of(37_500));
     }
 
     @Test
-    @DisplayName("[POL-02] 부호를 바꿔 환불 차감 금액을 만든다.")
+    @DisplayName("[POL-02] 부호를 바꿔 환불 차감 금액을 만든다")
     void negate() {
         assertThat(Money.of(10_000).negate()).isEqualTo(Money.of(-10_000));
     }
