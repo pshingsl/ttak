@@ -23,12 +23,13 @@
 | Java | **21** | Ticksy와 같은 버전. 언어 버전까지 바꿀 이유가 없음 |
 | Spring Boot | **4.1.3** | 4.0은 2026-12-31에 무상 지원 종료. 4.2.0은 막 나온 `.0`이고 MyBatis Starter가 아직 대응하지 않음. 4.1은 2027-07-31까지 지원 |
 | Spring Batch | 6.0.x (Spring Boot가 관리) | 정산 배치 |
-| MyBatis Spring Boot Starter | **4.1.0** | Spring Boot 4.1에 맞춰 나온 버전 |
-| Gradle | 프로젝트 생성 시 start.spring.io가 넣어준 버전 | 생성 후 `gradle-wrapper.properties`의 버전을 이 문서에 적는다 |
+| MyBatis Spring Boot Starter | **4.1.0** | Spring Boot 4.1에 맞춰 나온 버전. **start.spring.io는 MyBatis를 Spring Boot 4.0.x에만 연결해 두어서(2026-11-30 기준), 프로젝트를 만든 뒤 `build.gradle`에 직접 추가** |
+| Gradle | **9.9.3** | start.spring.io가 넣어준 Wrapper 버전 (2026-11-30 생성). Groovy DSL |
 | MySQL | **8.0.42** | 아래 2.1 참고 |
 | Flyway | Spring Boot가 관리 | 아래 2.2 참고 |
 | jjwt | **0.12.5** | Ticksy와 같은 방식(jjwt + 직접 만든 `JwtFilter`) |
 | spring-dotenv | **5.1.0** | Ticksy와 같은 방식. 비밀값을 `.env`에 두고 Git에 올리지 않음 |
+| Spring Configuration Processor | Spring Boot가 관리 | `ttak.*` 설정 키를 yml에서 자동 완성하고 오타를 잡아줌. 컴파일할 때만 쓰고 실행 파일에는 들어가지 않음 |
 | Lombok | Spring Boot가 관리 | `@Getter`, `@RequiredArgsConstructor`만 쓴다. `@Setter`, `@Data`는 쓰지 않는다 (setter로 상태 변경 금지) |
 
 ### Spring Boot 스타터
@@ -49,7 +50,7 @@
 
 위 표를 `build.gradle`로 옮기면 아래와 같다. 버전이 없는 줄은 Spring Boot가 버전을 관리한다.
 스타터(`spring-boot-starter-*`)가 아닌 것(MyBatis, jjwt, Lombok 등)도 함께 들어간다.
-실제 이름과 버전은 프로젝트를 만들 때 확인해서 이 블록을 고친다. (V-02, V-03, V-07, V-08)
+**2026-11-30 start.spring.io로 생성한 결과에 맞춰 고침.** 스타터 이름은 생성된 `build.gradle`에서 확인함
 
 ```groovy
 dependencies {
@@ -78,15 +79,23 @@ dependencies {
     // .env 읽기 (Ticksy와 같음)
     implementation 'me.paulschwarz:spring-dotenv:5.1.0'
 
+    // @ConfigurationProperties 자동 완성 (컴파일할 때만)
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
     // Lombok: 스타터가 아닌 별도 라이브러리. 컴파일할 때만 필요해서 compileOnly + annotationProcessor
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
-    // 테스트
-    testImplementation 'org.springframework.boot:spring-boot-starter-test'
-    testImplementation 'org.springframework.security:spring-security-test'
+    // 테스트 (Spring Boot 4는 기능별 테스트 스타터)
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-batch-jdbc-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-flyway-test'
     testImplementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-mysql'
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
@@ -147,6 +156,17 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 
 ---
 
+### 백엔드에 넣지 않은 것
+
+| 기술 | 넣지 않은 이유 |
+|---|---|
+| Spring Boot Docker Compose Support | 서버를 켤 때 `docker-compose.yml`을 자동으로 띄워줌. 로컬 DB는 설치된 MySQL 8.0.42를 쓰고 테스트는 Testcontainers를 써서 필요 없음. 넣으면 로컬 MySQL과 포트가 겹칠 수 있음 |
+| Spring Boot Admin (Server) | 앱 상태와 설정을 보여주는 관리 화면을 서버에 띄움. 운영 정보를 외부에 열지 않기로 한 S-04와 어긋나고, 모니터링은 Prometheus·Grafana로 함 |
+| Spring Boot DevTools | 코드를 바꾸면 서버를 자동으로 다시 켬. 배치와 스케줄러가 재시작마다 다시 등록돼 헷갈릴 수 있음 |
+| Spring Batch (JDBC 아닌 것) | 실행 이력이 DB에 남지 않음 (2.3). **반드시 Spring Batch JDBC** |
+
+---
+
 ## 3. 프론트엔드
 
 프론트는 이 프로젝트의 평가 대상이 아니다. **새로 배우는 시간을 최소로** 하는 것을 기준으로, Ticksy에서 쓴 조합을 그대로 쓴다.
@@ -201,7 +221,7 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 | 항목 | 내용 |
 |---|---|
 | OS | Windows |
-| JDK | Oracle JDK 21.0.2 |
+| JDK | 터미널: Oracle JDK 21.0.2 / IntelliJ 프로젝트 SDK·Gradle JVM: Oracle OpenJDK 21.0.2 (둘 다 Java 21.0.2) |
 | IDE | IntelliJ IDEA 2025.1.4.1 Community |
 | DB 도구 | MySQL Workbench |
 
@@ -219,13 +239,13 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 | # | 확인할 것 | 언제 | 상태 |
 |---|---|---|---|
 | V-01 | **Oracle 무료 ARM 서버를 실제로 만들 수 있는지** (자리가 없어서 생성이 안 되는 경우가 흔함) | 지금 | ⬜ 미확인 |
-| V-02 | Spring Boot 4.1.3 + MyBatis Starter 4.1.0 + `batch-jdbc` + Java 21로 서버가 켜지는지 | 프로젝트 생성 | ⬜ 미확인 |
-| V-03 | Flyway + MySQL 8.0.42로 마이그레이션이 되는지 (무료판의 오래된 DB 버전 지원 정책, `flyway-mysql` 모듈) | 프로젝트 생성 | ⬜ 미확인 |
-| V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | ⬜ 미확인 |
-| V-05 | IntelliJ 2025.1에서 Gradle 프로젝트가 정상으로 불러와지는지 | 프로젝트 생성 | ⬜ 미확인 |
-| V-06 | Testcontainers로 `mysql:8.0.42`를 띄우는 테스트가 Windows Docker Desktop에서 도는지 | 프로젝트 생성 | ⬜ 미확인 |
-| V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | ⬜ 미확인 |
-| V-08 | 카카오 로그인 스타터 이름과 설정 방식 | 로그인 기능 개발 | ⬜ 미확인 |
+| V-02 | Spring Boot 4.1.3 + MyBatis Starter 4.1.0 + `batch-jdbc` + Java 21로 서버가 켜지는지 | 프로젝트 생성 | ✅ 2026-11-30. 서버 시작, `/actuator/health` 200, `/actuator/prometheus` 401 |
+| V-03 | Flyway + MySQL 8.0.42로 마이그레이션이 되는지 (무료판의 오래된 DB 버전 지원 정책, `flyway-mysql` 모듈) | 프로젝트 생성 | ✅ 2026-11-30. `V1` 적용, `flyway_schema_history` 기록 확인. 무료판에서 8.0.42 경고·오류 없음 |
+| V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | 🔶 2026-11-30. `BATCH_*` 테이블 생성 확인 (Spring Batch 6 원본 `schema-mysql.sql` 사용). 실행 이력은 첫 Job을 만들 때 확인 |
+| V-05 | IntelliJ 2025.1에서 Gradle 프로젝트가 정상으로 불러와지는지 | 프로젝트 생성 | ✅ 2026-11-30. Gradle 9.9.3 불러오기, IntelliJ에서 실행 |
+| V-06 | Testcontainers로 `mysql:8.0.42`를 띄우는 테스트가 Windows Docker Desktop에서 도는지 | 프로젝트 생성 | ✅ 2026-12-01 (로컬). `mysql:8.0.42` 컨테이너, Flyway V1 적용, `contextLoads` 통과. 처음 실행은 `build/test-results`의 깨진 임시 파일 때문에 `EOFException`·`NoSuchFileException`으로 실패 → `gradlew --stop` 후 `build` 삭제하고 다시 실행해 해결. GitHub Actions(`.env` 없음)에서도 통과 ✅ 2026-12-01 |
+| V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | 🔶 spring-dotenv ✅ 2026-11-30 (`backend/.env`의 DB 값을 읽음). jjwt는 로그인 개발 때 |
+| V-08 | 카카오 로그인 스타터 이름과 설정 방식 | 로그인 기능 개발 | 🔶 스타터 이름 확인 (`spring-boot-starter-security-oauth2-client`, 2026-11-30). 설정 방식은 로그인 개발 때 |
 | V-09 | MUI 9과 맞는 MUI X Data Grid 버전 | 프론트 생성 | ⬜ 미확인 |
 | V-10 | springdoc, WireMock, Apache POI의 Spring Boot 4.1 지원 | P2 추가 시 | ⬜ 미확인 |
 | V-11 | `mysql:8.0.42`, Caddy, Prometheus, Grafana 이미지가 ARM에서 도는지 | 배포 | ⬜ 미확인 |
@@ -242,3 +262,7 @@ V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스
 | 0.1 | 2026-11-26 | 첫 작성 |
 | 0.2 | 2026-11-26 | build.gradle 의존성 블록 추가 (스타터와 일반 라이브러리 구분이 헷갈리지 않도록) |
 | 0.3 | 2026-11-26 | 배치 메타 테이블을 Flyway로 관리하기로 결정, 데모 데이터 위치 확정 |
+| 0.4 | 2026-11-30 | start.spring.io 확인: 기본값이 4.2.0이 됨(4.1.3 유지), MyBatis는 직접 추가, Configuration Processor 추가, Docker Compose Support·DevTools·Spring Boot Admin은 넣지 않음. Gradle 9.9.3 기록, 테스트 스타터 이름 반영 |
+| 0.5 | 2026-11-30 | 검증 결과 기록: V-02, V-03, V-05 완료, V-04·V-07 일부 완료 |
+| 0.6 | 2026-12-01 | V-06 로컬 통과와 첫 실행 실패 원인 기록 |
+| 0.7 | 2026-12-01 | V-06 GitHub Actions 통과 기록 (뼈대 검증 완료) |
