@@ -51,6 +51,7 @@ JPA는 쓰지 않습니다. DB 접근은 MyBatis XML 매퍼로만 합니다.
 - 처리하면 결과가 바뀌는 조건으로 `OFFSET` 페이지 읽기를 하지 않는다. 마지막 키 다음부터 읽는다
 - 적용된 Flyway 파일은 고치지 않는다. `SELECT *`를 쓰지 않는다
 - 완료 기준은 `docs/conventions.md` 19장
+- 금액 계산은 `Money` 메서드로만. `value()`는 DB 저장·응답 DTO로 내보낼 때만 꺼낸다. DTO의 금액은 `long`
 - 계좌번호 암호화는 `AccountNumberCipher` 하나에서만, IV는 매번 `SecureRandom`으로 새로, 저장 형식은 `[버전][IV][암호문+태그]` (`conventions.md` 20장)
 - 계좌번호는 `AccountNumber` 타입으로 감싸고 `toString()`은 가린 값. DTO를 통째로 로그에 남기지 않는다. DB 예외의 원본 메시지를 로그에 남기지 않는다 (`conventions.md` 10장)
 - 사용자에게 로그를 보여달라고 할 때는 키와 토큰을 가려서 달라고 안내한다
