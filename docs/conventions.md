@@ -603,8 +603,8 @@ dump*.sql
 |---|---|---|
 | `application.yml` | 모든 프로필에 공통인 설정. **비밀값 없음** | 올림 |
 | `application-{프로필}.yml` | 프로필별로 다른 설정. **비밀값 없음** | 올림 |
-| `.env` | 비밀값의 실제 값 | **올리지 않음** (`.gitignore`) |
-| `.env.example` | `.env`에 들어갈 키 이름만, 값은 비움 | 올림 |
+| `.env` | 비밀값의 실제 값. **위치는 `backend/.env`** (spring-dotenv는 서버를 실행하는 폴더에서 읽음) | **올리지 않음** (`.gitignore`) |
+| `.env.example` | `.env`에 들어갈 키 이름만, 값은 비움. 위치는 `backend/.env.example`. **키는 기능을 만드는 PR에서 그때그때 추가** | 올림 |
 
 - 비밀값은 설정 파일에 `${DB_PASSWORD}`처럼 환경변수 이름으로만 씁니다.
 - **비밀값에 기본값을 넣지 않습니다.** `${DB_PASSWORD:1234}`처럼 쓰면 그 기본값이 Git에 남습니다.
@@ -653,11 +653,14 @@ spring:
   application:
     name: ttak
 
-  # DB 접속 정보: 전부 환경변수로 받고, 기본값은 넣지 않음
+  # 프로필을 따로 정하지 않으면 local. 배포 서버는 환경변수 SPRING_PROFILES_ACTIVE=prod로 덮어씀
+  profiles:
+    default: local
+
+  # DB 접속 정보(url, username, password)는 여기 두지 않고 프로필 파일(local, prod)에 둠.
+  # 공통 파일에 ${DB_URL}을 두면 .env가 없는 GitHub Actions에서 테스트가 시작조차 못 함.
+  # 테스트는 Testcontainers(@ServiceConnection)가 DB를 연결함
   datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 10
 
@@ -752,6 +755,12 @@ ttak:
 #### `application-local.yml` (내 PC, Git에 올림)
 
 ```yaml
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
 ttak:
   policy:
     settlement-cycle: DAILY       # 개발할 때만 매일 정산으로 테스트 (POL-14)
@@ -764,6 +773,12 @@ logging:
 #### `application-prod.yml` (배포 서버, Git에 올림)
 
 ```yaml
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
 ttak:
   policy:
     settlement-cycle: WEEKLY      # 운영은 주정산 고정
@@ -783,7 +798,14 @@ logging:
 #### `src/test/resources/application-test.yml` (자동 테스트, Git에 올림)
 
 ```yaml
-# DB는 Testcontainers가 띄운 MySQL이 자동으로 연결됨 (@ServiceConnection)
+# DB는 Testcontainers가 띄운 MySQL 8.0.42가 @ServiceConnection으로 자동 연결됨.
+# 아래 datasource 값은 application.yml의 ${DB_URL} 등을 대신하는 자리 채우기용 가짜 값 (실제 접속에 안 쓰임)
+spring:
+  datasource:
+    url: jdbc:mysql://localhost:3306/replaced_by_testcontainers
+    username: test-only
+    password: test-only
+
 ttak:
   jwt:
     secret: test-only-jwt-secret-not-used-anywhere-else-0000000000
@@ -808,17 +830,19 @@ spring:
 ```
 
 **규칙의 유일한 예외입니다.** GitHub Actions에는 `.env`가 없어서, 테스트 전용 **가짜 값**을 직접 적습니다.
+- 이 파일은 `test` 프로필이라, DB를 쓰는 테스트 클래스에 **`@ActiveProfiles("test")`** 를 붙여야 적용됩니다. 붙이지 않으면 기본 프로필(`local`)로 돌아서 `.env`를 찾습니다.
+- 같은 키가 `application.yml`과 이 파일에 둘 다 있으면 이 파일이 이깁니다. 그래서 `${DB_URL}`을 읽지 않습니다.
 - 실제 서비스 어디에서도 쓰지 않는 값이라 유출돼도 피해가 없습니다.
 - `test-`, `fake`처럼 누가 봐도 가짜인 이름을 씁니다. 실제 키를 복사해 넣는 실수를 막기 위해서입니다.
 - **실제 키(테스트 키 포함)는 이 파일에 절대 넣지 않습니다.** Toss 테스트 시크릿 키도 실제 키입니다.
 
-#### `.env.example` (Git에 올림)
+#### `backend/.env.example` (Git에 올림)
 
 ```dotenv
 # 이 파일을 복사해서 .env를 만들고 값을 채우세요.
 # .env는 절대 Git에 올리지 않습니다.
 
-SPRING_PROFILES_ACTIVE=local
+# 프로필은 .env가 아니라 application.yml의 spring.profiles.default(local)로 정함
 
 # DB
 DB_URL=
@@ -844,11 +868,9 @@ GRAFANA_ADMIN_PASSWORD=
 
 키 이름만 있고 값은 비어 있습니다. 저장소를 받은 사람에게 "어떤 값을 채워야 서버가 켜지는지" 알려주는 안내서입니다.
 
-#### `.env` (내 PC와 서버에만 있음, **Git에 절대 올리지 않음**)
+#### `backend/.env` (내 PC와 서버에만 있음, **Git에 절대 올리지 않음**)
 
 ```dotenv
-SPRING_PROFILES_ACTIVE=local
-
 DB_URL=jdbc:mysql://localhost:3306/ttak?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
 DB_USERNAME=ttak_app
 DB_PASSWORD=<내 DB 비밀번호>
@@ -873,7 +895,7 @@ GRAFANA_ADMIN_PASSWORD=<원하는 비밀번호>
 
 | 환경 | `.env`를 누가 읽나 |
 |---|---|
-| 로컬 (IntelliJ에서 실행) | `spring-dotenv`가 프로젝트 폴더의 `.env`를 읽음 (Ticksy와 같은 방식) |
+| 로컬 (IntelliJ에서 실행) | `spring-dotenv`가 실행 폴더(`backend/`)의 `.env`를 읽음 (Ticksy와 같은 방식) |
 | 배포 서버 | `docker-compose.yml`의 `env_file: .env`가 컨테이너에 넣음 |
 | GitHub Actions | `.env` 없음. `application-test.yml`의 가짜 값으로 테스트 |
 
@@ -1091,3 +1113,6 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 1.6 | 2026-11-28 | 16장 부록: 데모 계정 설정(`settle.demo`) 추가 (설계 재검토 S-10) |
 | 1.7 | 2026-11-30 | 16장 부록: Toss 대사 조회 제한 시간 90초를 따로 둠 (Toss 테스트 확인 결과) |
 | 1.8 | 2026-11-30 | 프로젝트 이름 확정: ttak. 패키지 `com.ttak`, 설정 키 `ttak.*`, DB `ttak`, DB 계정 `ttak_app` |
+| 1.9 | 2026-11-30 | 16장: DB 접속 정보는 프로필 파일로(공통 파일에 두면 CI 테스트가 실패), `.env` 위치는 `backend/`, `.env.example` 키는 기능별로 추가 (뼈대 작업 중 발견) |
+| 1.9 | 2026-11-30 | 16장 부록: `.env`는 `backend/` 안에, 기본 프로필은 `spring.profiles.default: local` (`.env`의 `SPRING_PROFILES_ACTIVE` 삭제) |
+| 2.0 | 2026-11-30 | 16장 부록 테스트 설정: DB 자리 채우기 값과 `@ActiveProfiles("test")` 추가 (뼈대에서 테스트가 `.env`를 찾다 실패한 경험) |
