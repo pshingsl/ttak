@@ -14,10 +14,10 @@ public class MoneyTest {
         Money original = Money.of(10_000);
 
         Money added = original.plus(Money.of(3_000));
-        Money substracted = original.minus(Money.of(15_000));
+        Money subtracted = original.minus(Money.of(15_000));
 
         assertThat(added).isEqualTo(Money.of(13_000));
-        assertThat(substracted).isEqualTo(Money.of(-5_000));
+        assertThat(subtracted).isEqualTo(Money.of(-5_000));
         assertThat(original).isEqualTo(Money.of(10_000));
     }
 
@@ -35,12 +35,23 @@ public class MoneyTest {
 
     @Test
     @DisplayName("[S-08] long 범위를 넘으면 조용히 틀린 값이 아니라 예외가 난다")
-    void overFlowThrows() {
+    void overflowThrows() {
         Money max = Money.of(Long.MAX_VALUE);
 
         assertThatThrownBy(() -> max.plus(Money.of(1)))
                 .isInstanceOf(ArithmeticException.class);
         assertThatThrownBy(() -> max.times(2))
+                .isInstanceOf(ArithmeticException.class);
+    }
+
+    @Test
+    @DisplayName("[S-08] 빼기와 부호 바꾸기도 long 범위를 넘으면 예외가 난다")
+    void minusAndNegateOverflowThrows() {
+        Money min = Money.of(Long.MIN_VALUE);
+
+        assertThatThrownBy(() -> min.minus(Money.of(1)))
+                .isInstanceOf(ArithmeticException.class);
+        assertThatThrownBy(min::negate)
                 .isInstanceOf(ArithmeticException.class);
     }
 
