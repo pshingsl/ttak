@@ -54,6 +54,12 @@ public class FeeRateTest {
     }
 
     @Test
+    @DisplayName("[POL-03] 30% 정책 상한은 FeeRate가 아니라 등록할 때 검사한다: 30.01%도 만들 수 있다")
+    void policyLimitIsNotCheckedHere() {
+        assertThat(FeeRate.ofBasisPoints(3_001).basisPoints()).isEqualTo(3_001);
+    }
+
+    @Test
     @DisplayName("[S-08] 금액 × 요율 곱셈이 long 범위를 넘으면 예외가 난다")
     void overflowThrows() {
         assertThatThrownBy(() -> twelvePercent.feeOf(Money.of(Long.MAX_VALUE)))
