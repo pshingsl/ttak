@@ -40,10 +40,18 @@ public class FeeRateTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 10_000})
+    @DisplayName("[POL-03] 경계 안쪽인 0.01%와 100%는 만들 수 있다")
+    void boundaryRateIsValid(int basisPoints) {
+        assertThat(FeeRate.ofBasisPoints(basisPoints).basisPoints()).isEqualTo(basisPoints);
+    }
+
     @Test
     @DisplayName("[S-08] 금액 × 요율 곱셈이 long 범위를 넘으면 예외가 난다")
     void overflowThrows() {
         assertThatThrownBy(() -> twelvePercent.feeOf(Money.of(Long.MAX_VALUE)))
                 .isInstanceOf(ArithmeticException.class);
     }
+
 }

@@ -4,7 +4,7 @@ package com.ttak.common.money;
  * 수수로율. bps(basis Point) 단위 정수. 1bs = 0.01%, 1200bps = 12%(POL-03)
  * 소수점 없이 정수로 저장해서 요율 계산에 오차가 생기지 않게 한다.
  * */
-public record FeeRate(int basisPoists) {
+public record FeeRate(int basisPoints) {
     private static final int ONE_HUNDRED_PERCENT = 10_000;
 
     /*
@@ -13,14 +13,14 @@ public record FeeRate(int basisPoists) {
      * 정책 숫자는 설정값으로 바뀔 수 있어서, 수수로율을 등록하는 곳에서 설정값으로 검사한다.(conventions.md 16장)
      * */
     public FeeRate {
-        if (basisPoists <= 0 || basisPoists > ONE_HUNDRED_PERCENT) {
+        if (basisPoints <= 0 || basisPoints > ONE_HUNDRED_PERCENT) {
             throw new IllegalArgumentException(
-                    "수수로율은 0bps 초과 10,000bps 이하여야 합니다.: " + basisPoists);
+                    "수수로율은 0bps 초과 10,000bps 이하여야 합니다.: " + basisPoints);
         }
     }
 
-    public static FeeRate ofBasisPoints(int basisPoists) {
-        return new FeeRate(basisPoists);
+    public static FeeRate ofBasisPoints(int basisPoints) {
+        return new FeeRate(basisPoints);
     }
 
     /*
@@ -28,6 +28,6 @@ public record FeeRate(int basisPoists) {
     * 음수 금액(환불 차감)이면 수수료도 음수로 나오고, 같은 양수 금액의 수수료와 크키가 같다.
     * */
     public Money feeOf(Money amount){
-        return new Money(Math.multiplyExact(amount.value(), basisPoists) / ONE_HUNDRED_PERCENT);
+        return new Money(Math.multiplyExact(amount.value(), basisPoints) / ONE_HUNDRED_PERCENT);
     }
 }
