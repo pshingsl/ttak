@@ -46,12 +46,23 @@ class ApiResponseTest {
     }
 
     @Test
+    @DisplayName("[API 1.3] 검증 실패 응답은 INVALID_INPUT 코드와 fields를 담는다")
+    void invalidInputHasFields() {
+        ApiResponse<Void> response = ApiResponse.invalidInput(
+                List.of(new FieldErrorResponse("price", "100 이상이어야 합니다")));
+
+        assertThat(response.success()).isFalse();
+        assertThat(response.error().code()).isEqualTo("INVALID_INPUT");
+        assertThat(response.error().fields()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("[API 1.3] 검증 실패 응답의 fields는 넘겨준 리스트를 나중에 바꿔도 바뀌지 않는다")
     void failWithFieldsIsCopied() {
         List<FieldErrorResponse> fields = new ArrayList<>();
         fields.add(new FieldErrorResponse("price", "100 이상이어야 합니다"));
 
-        ApiResponse<Void> response = ApiResponse.fail(ErrorCode.INVALID_INPUT, fields);
+        ApiResponse<Void> response = ApiResponse.invalidInput(fields);
         fields.add(new FieldErrorResponse("quantity", "1 이상이어야 합니다"));
 
         assertThat(response.error().fields())
@@ -64,6 +75,13 @@ class ApiResponseTest {
         assertThatThrownBy(() -> new ApiResponse<>(true, null, ErrorResponse.of(ErrorCode.FORBIDDEN)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new ApiResponse<>(false, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("[API 1.3] 실패 응답에는 data를 담을 수 없다 (거절하면서 데이터를 보내지 않게)")
+    void failureWithDataIsRejected() {
+        assertThatThrownBy(() -> new ApiResponse<>(false, "판매자 정보", ErrorResponse.of(ErrorCode.FORBIDDEN)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

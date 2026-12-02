@@ -14,6 +14,7 @@
 | 0.5 | 2026-11-26 | `fee_rate`의 `valid_to` 제거, 취소 상태와 생성 컬럼 유니크 추가 |
 | 0.6 | 2026-11-28 | `seller_order`에 결제 전 상태 `PAYMENT_PENDING` 추가, `pg_payment_key` 저장 시점 변경 (상태 전이표 작성 중 발견). 배치 메타 테이블은 Flyway로 생성 |
 | 0.7 | 2026-11-28 | 금액·수량·요율 `CHECK` 제약 추가(E-01), 이미지를 업로드 시점에 판매자와 함께 기록(E-04), 사업자번호는 승인 대기·승인된 판매자끼리만 유니크(E-02), 정산 합계 저장을 0장 규칙의 예외로 명시(E-03), 반려 사유·검토자 컬럼, 배송 완료 처리자, 작업 기록 P1 (E-05), 암호문 저장 형식(E-06), 가격·배송비 상한(S-08), Refresh Token 로그인 묶음과 재사용 탐지(S-06), 데모 데이터 초기화를 삭제 원칙의 유일한 예외로 명시(S-10) (설계 재검토 1차). Toss 시각 저장(`payment.approved_at`, `pg_cancel.pg_canceled_at`), `pg_transaction.status` 설명 (Toss 테스트 확인 결과) |
+| 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
 
 ---
 
@@ -633,6 +634,16 @@ erDiagram
 
 두 제약 모두 `NULL`은 중복으로 보지 않기 때문에, 해당하지 않는 종류의 항목에는 영향이 없습니다.
 
+- `ck_settlement_item_fee_rate` — 요율로 수수료를 계산한 항목만 요율이 있음 (POL-05, POL-07)
+  ```sql
+  CHECK (
+       (item_type IN ('SALE', 'REFUND_DEDUCTION') AND fee_rate_bps IS NOT NULL)
+    OR (item_type IN ('SHIPPING_FEE', 'SHIPPING_FEE_REFUND', 'ADJUSTMENT', 'CARRY_OVER') AND fee_rate_bps IS NULL)
+  )
+  ```
+  배송비에는 수수료가 붙지 않고(POL-07), 조정·이월은 요율로 계산하지 않습니다.
+  코드에서도 `SettlementItem`은 항목 종류별 생성 메서드로만 만듭니다 (`conventions.md` 3장).
+
 **인덱스**
 - `(status, confirmed_at, seller_id)` — 1차 확정 배치가 "마감 이전이고 아직 정산되지 않은 항목"을 판매자별로 모을 때 사용 (POL-16, NFR-PERF-01)
 - `(seller_id, status)` — 판매자별 미수금과 다음 정산 예정 금액 계산 (아래 "미수금 계산")
@@ -850,6 +861,18 @@ Toss 거래 조회 API에서 가져온 거래 내역입니다.
 | resolution_note | VARCHAR(500) | NULL | |
 | resolved_at | DATETIME | NULL | |
 | created_at, updated_at | DATETIME | NOT NULL | |
+
+**제약**
+- `ck_reconciliation_result_amounts` — 결과 종류마다 있어야 하는 금액이 정해져 있음
+  ```sql
+  CHECK (
+       (result_type = 'PG_ONLY'         AND our_amount IS NULL     AND pg_amount IS NOT NULL)
+    OR (result_type = 'OURS_ONLY'       AND our_amount IS NOT NULL AND pg_amount IS NULL)
+    OR (result_type = 'AMOUNT_MISMATCH' AND our_amount IS NOT NULL AND pg_amount IS NOT NULL)
+  )
+  ```
+  `AMOUNT_MISMATCH`인데 한쪽 금액이 없으면 관리자 화면에서 차이 금액을 계산할 수 없습니다.
+  코드에서도 `pgOnly`, `oursOnly`, `mismatch` 생성 메서드로만 만듭니다 (`conventions.md` 3장).
 
 ---
 

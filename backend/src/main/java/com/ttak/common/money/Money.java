@@ -4,6 +4,7 @@ package com.ttak.common.money;
  * 금액. 원 단위 정수 (POL-02).
  * 정산에서는 환불 차감, 이월 때문에 음수가 나올 수 있어서 음수를 허용한다.
  * 계산은 *Exact 메서드로 해서, long 범위를 넘으면 조용히 틀린 값이 되는 대신 예외가 난다 (S-08).
+ * DB 저장·조회 변환은 common.mybatis.MoneyTypeHandler가 한다 (conventions.md 3장).
  */
 public record Money(long value) {
 
