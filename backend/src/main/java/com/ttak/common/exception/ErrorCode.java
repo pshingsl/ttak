@@ -1,0 +1,24 @@
+package com.ttak.common.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 에러 코드 목록 (api.md 5장, conventions.md 8장).
+ * 응답의 error.code에는 이 Enum의 이름이 그대로 나간다.
+ * 상태는 Spring의 HttpStatus 대신 int로 둔다. 도메인이 이 Enum을 쓰기 때문이다(conventions.md 1장).
+ * 기능별 코드는 그 기능을 만들 때 api.md 5장에서 옮겨 온다.
+ */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    // 공통
+    INVALID_INPUT(400, "입력값이 올바르지 않습니다"),
+    UNAUTHORIZED(401, "로그인이 필요합니다"),
+    FORBIDDEN(403, "권한이 없습니다"),
+    INTERNAL_ERROR(500, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요");
+
+    private final int status;
+    private final String message;
+}
