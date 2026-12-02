@@ -1,3 +1,7 @@
 logging:
   level:
-    com.ttak: DEBUG
+    com.ttak: DEBUG   # 로컬에서는 MyBatis SQL과 값까지 보임 (conventions.md 10장 L-3)
+
+ttak:
+  policy:
+    settlement-cycle: DAILY   # 개발할 때만 매일 정산으로 확인 (POL-14)

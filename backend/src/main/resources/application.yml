@@ -42,3 +42,13 @@ management:
 server:
   error:
     include-stacktrace: never   # 오류 응답에 내부 정보를 내보내지 않음 (설계 재검토 S-14)
+
+ttak:
+  # 정책 숫자: 코드에 직접 쓰지 않고 여기서 받음 (conventions.md 16장)
+  policy:
+    settlement-cycle: WEEKLY                 # POL-14
+    auto-confirm-days: 7                     # POL-09
+    delivery-min-days-after-ship: 1          # POL-09
+    payout-max-attempts: 3                   # POL-20
+    fee-rate-max-bps: 3000                   # POL-03 (30%)
+    fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
