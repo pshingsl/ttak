@@ -1,7 +1,6 @@
 package com.ttak.common.response;
 
 import com.ttak.common.exception.ErrorCode;
-
 import java.util.List;
 
 /**
@@ -15,7 +14,6 @@ public record ApiResponse<T>(boolean success, T data, ErrorResponse error) {
         if (success == (error != null)) {
             throw new IllegalArgumentException("성공 응답에는 error가 없어야 하고, 실패 응답에는 error가 있어야 합니다");
         }
-
         if (!success && data != null) {
             throw new IllegalArgumentException("실패 응답에는 data가 없어야 합니다");
         }
