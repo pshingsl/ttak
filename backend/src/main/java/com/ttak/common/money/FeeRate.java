@@ -3,6 +3,7 @@ package com.ttak.common.money;
 /**
  * 수수료율. bps(basis point) 단위 정수. 1bps = 0.01%, 1200bps = 12% (POL-03).
  * 소수점 없이 정수로 저장해서 요율 계산에 오차가 생기지 않게 한다.
+ * DB 저장·조회 변환은 common.mybatis.FeeRateTypeHandler가 한다 (conventions.md 3장).
  */
 public record FeeRate(int basisPoints) {
 

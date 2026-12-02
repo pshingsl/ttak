@@ -26,6 +26,12 @@ class MybatisTypeHandlerIntegrationTest {
     }
 
     @Test
+    @DisplayName("[3장] 음수 금액(환불 차감, 이월)도 실제 MySQL을 거쳐 같은 값으로 돌아온다")
+    void negativeMoneyRoundTrip() {
+        assertThat(mapper.echoMoney(Money.of(-15_000))).isEqualTo(Money.of(-15_000));
+    }
+
+    @Test
     @DisplayName("[3장] 실제 MySQL의 NULL은 null로 읽힌다")
     void nullRoundTrip() {
         assertThat(mapper.nullMoney()).isNull();

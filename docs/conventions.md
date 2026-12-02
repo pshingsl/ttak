@@ -152,6 +152,10 @@ public record FeeRate(int basisPoints) {          // 1200 = 12%
   `new Money(a.value() + b.value())`처럼 꺼내서 계산하면 넘침 검사를 건너뜁니다. 리뷰할 때 `.value() +`, `.value() *`를 찾아봅니다.
 - **요청·응답 DTO의 금액과 요율은 `long`, `int`로 둡니다.** 도메인 안에서만 `Money`, `FeeRate`를 씁니다.
   `Money`를 그대로 JSON으로 내보내면 `{"value": 10000}`이 되어 API 명세(숫자)와 달라집니다. 변환은 서비스에서 합니다 (1장).
+- **DB 변환은 `common.mybatis`의 `MoneyTypeHandler`, `FeeRateTypeHandler`가 합니다.**
+  매퍼와 도메인 객체는 `long`, `int`가 아니라 `Money`, `FeeRate`로 주고받습니다.
+  DB의 NULL은 0원이 아니라 `null`로 읽힙니다. NULL을 허용하는 금액·요율 컬럼은 **언제 NULL인지 CHECK 제약으로 정하고**,
+  도메인 객체는 상황별 생성 메서드(`pgOnly`, `oursOnly`처럼)로만 만들어 잘못된 NULL 조합이 생기지 않게 합니다 (ERD 0.8).
 - `Money`에는 나누기 메서드를 두지 않습니다. 나누기는 나머지 처리 규칙이 필요해서, 필요해지면 규칙이 이름에 드러나는 메서드(예: `allocate`)를 테스트와 함께 추가합니다. 수수료 계산은 `FeeRate.feeOf()`로만 합니다.
 
 이유: 금액 계산이 여러 곳에 흩어지면 반올림 규칙이 곳곳에서 달라져 1원 오차가 생깁니다.
@@ -220,6 +224,8 @@ settlement.confirm();
   정렬 컬럼처럼 꼭 필요한 경우만, 코드에서 허용 목록으로 검사한 값에 한해 씁니다.
 - `SELECT *`를 쓰지 않고 컬럼을 명시합니다.
 - 결과 매핑은 `resultMap`으로 명시합니다.
+- `Money`, `FeeRate` 컬럼은 `resultMap`에 `typeHandler`를 따로 적지 않습니다.
+  `mybatis.type-handlers-package`로 등록한 핸들러가 자동으로 변환합니다 (3장).
 - 상태를 바꾸는 UPDATE는 **현재 상태를 조건에 넣고**, 바뀐 행 수를 확인합니다. (POL-12, POL-29)
 
 ```xml
@@ -243,7 +249,6 @@ if (updated == 0) {
 
 이유: `${}`는 입력값이 SQL에 그대로 들어가서 SQL 인젝션이 생깁니다.
 조건부 UPDATE는 동시에 같은 행을 바꾸려 할 때 먼저 한 쪽만 성공하게 해서, DB가 마지막 방어선이 됩니다.
-
 ---
 
 ## 8. 예외 처리
@@ -252,6 +257,12 @@ if (updated == 0) {
 - 에러 코드는 `ErrorCode` Enum에 모읍니다. 이름은 무엇이 잘못됐는지 드러나게 짓습니다.
   (`SETTLEMENT_ALREADY_CONFIRMED`, `SELLER_NOT_APPROVED`)
 - 예외는 `@RestControllerAdvice` 한 곳에서 응답으로 바꿉니다.
+- **어느 대상에서 틀렸는지는 `detail`로 남깁니다.** `new BusinessException(ErrorCode.SETTLEMENT_ALREADY_CONFIRMED, "settlementId=" + id)`
+  `detail`은 **로그에만** 남고 응답에는 나가지 않습니다. 그래서 응답 메시지는 `e.getMessage()`가 아니라 `e.getErrorCode().getMessage()`로 만듭니다.
+  `detail`에는 **ID만** 넣습니다. 이름, 계좌번호, 사업자번호, 토큰은 넣지 않습니다 (10장).
+- **`ErrorCode` 메시지에 정책 숫자(30%, 7일)를 쓰지 않습니다.** 정책 숫자는 설정값이라 바뀔 수 있는데, 메시지는 코드에 고정되기 때문입니다.
+  사용자에게 숫자를 보여줘야 하면 입력값 검증 실패(`INVALID_INPUT`)로 처리하고, `fields`의 `reason`을 설정값으로 만듭니다.
+- `ErrorCode`의 상태는 API 명세 5장에 있는 상태(400, 401, 403, 404, 409, 429, 500, 502)만 씁니다. 새 상태가 필요하면 명세 1.4부터 고칩니다.
 - 예외를 잡고 아무것도 하지 않는 `catch`는 쓰지 않습니다. 잡았으면 처리하거나, 로그를 남기고 다시 던집니다.
 - **예외 객체를 만들었으면 반드시 `throw`합니다.**
 
@@ -1122,3 +1133,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 1.9 | 2026-11-30 | 16장 부록: `.env`는 `backend/` 안에, 기본 프로필은 `spring.profiles.default: local` (`.env`의 `SPRING_PROFILES_ACTIVE` 삭제) |
 | 2.0 | 2026-11-30 | 16장 부록 테스트 설정: DB 자리 채우기 값과 `@ActiveProfiles("test")` 추가 (뼈대에서 테스트가 `.env`를 찾다 실패한 경험) |
 | 2.0 | 2026-12-02 | 3장: 금액 계산은 `Money` 메서드로만, DTO 금액은 `long`, 나누기 메서드를 두지 않는 이유 (#5 묶음 1 검토) |
+| 2.1 | 2026-12-03 | 3장·7장: DB 변환은 TypeHandler가 하고, NULL 허용 금액 컬럼은 CHECK와 생성 메서드로 막음. 8장: 로그용 `detail`(ID만), 에러 메시지에 정책 숫자 금지, 쓰는 상태 코드 목록 (#5 묶음 2-B·3 검토) |
