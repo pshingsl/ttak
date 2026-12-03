@@ -258,6 +258,9 @@ if (updated == 0) {
 - 에러 코드는 `ErrorCode` Enum에 모읍니다. 이름은 무엇이 잘못됐는지 드러나게 짓습니다.
   (`SETTLEMENT_ALREADY_CONFIRMED`, `SELLER_NOT_APPROVED`)
 - 예외는 `@RestControllerAdvice` 한 곳에서 응답으로 바꿉니다.
+- Spring Security의 401·403도 `SecurityConfig`가 이 핸들러로 넘겨서 같은 형식으로 응답합니다.
+  **메서드 보안(`@PreAuthorize`)은 쓰지 않습니다.** 쓰면 컨트롤러에서 난 `AccessDeniedException`을 이 핸들러가 먼저 잡아서,
+  로그인하지 않은 사람에게도 401이 아니라 403이 나갑니다. 권한은 `SecurityConfig`의 URL 규칙과 서비스의 `BusinessException`으로 확인합니다 (A-01).
 - **어느 대상에서 틀렸는지는 `detail`로 남깁니다.** `new BusinessException(ErrorCode.SETTLEMENT_ALREADY_CONFIRMED, "settlementId=" + id)`
   `detail`은 **로그에만** 남고 응답에는 나가지 않습니다. 그래서 응답 메시지는 `e.getMessage()`가 아니라 `e.getErrorCode().getMessage()`로 만듭니다.
     `detail`에는 **우리 DB의 숫자 ID와 주문번호만** 넣습니다. `loginId`, `kakaoId`, 이메일, 이름, 계좌번호, 사업자번호, 토큰, Toss `paymentKey`는 넣지 않습니다 (10장).
@@ -1137,3 +1140,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 2.0 | 2026-12-02 | 3장: 금액 계산은 `Money` 메서드로만, DTO 금액은 `long`, 나누기 메서드를 두지 않는 이유 (#5 묶음 1 검토) |
 | 2.1 | 2026-12-03 | 3장·7장: DB 변환은 TypeHandler가 하고, NULL 허용 금액 컬럼은 CHECK와 생성 메서드로 막음. 8장: 로그용 `detail`(ID만), 에러 메시지에 정책 숫자 금지, 쓰는 상태 코드 목록 (#5 묶음 2-B·3 검토) |
 | 2.2 | 2026-12-03 | 8장: 상태 목록에 405 추가, `detail`에 넣어도 되는 값(숫자 ID, 주문번호)과 안 되는 값 구체화 (#5 묶음 4 검토) |
+| 2.3 | 2026-12-03 | 8장: Security 401·403도 GlobalExceptionHandler로 처리, 메서드 보안을 쓰지 않는 이유 (#5 묶음 5) |
