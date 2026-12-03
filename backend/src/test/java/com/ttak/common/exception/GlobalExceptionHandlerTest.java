@@ -29,6 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
 class GlobalExceptionHandlerTest {
 
@@ -145,10 +146,11 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("[API 1.4] 지원하지 않는 메서드로 부르면 500이 아니라 405다")
+    @DisplayName("[API 1.4] 지원하지 않는 메서드로 부르면 500이 아니라 405이고, 허용하는 메서드를 알려준다")
     void unsupportedMethodIs405() throws Exception {
         mockMvc.perform(post("/test/business"))
                 .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", containsString("GET")))
                 .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
     }
 
