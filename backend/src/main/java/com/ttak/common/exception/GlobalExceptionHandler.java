@@ -10,6 +10,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -20,6 +21,8 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import org.springframework.security.core.AuthenticationException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -129,6 +132,26 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ErrorCode.METHOD_NOT_ALLOWED.getStatus())
                 .headers(headers)
                 .body(ApiResponse.fail(ErrorCode.METHOD_NOT_ALLOWED));
+    }
+
+    /** Security 필터에서 넘어온 인증 실패: 로그인하지 않았거나 토큰이 없음 (SecurityConfig). */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthentication(AuthenticationException e,
+                                                                  HttpServletRequest request) {
+        log.info("{} {} -> 인증 필요", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.UNAUTHORIZED);
+    }
+
+    /**
+     * Security 필터에서 넘어온 권한 없음 (SecurityConfig).
+     * 메서드 보안(@PreAuthorize)은 쓰지 않는다. 쓰면 컨트롤러에서 난 이 예외를 여기서 먼저 잡아서,
+     * 로그인하지 않은 사람에게도 401이 아니라 403이 나간다 (conventions.md 8장).
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException e,
+                                                                HttpServletRequest request) {
+        log.info("{} {} -> 권한 없음", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.FORBIDDEN);
     }
 
     /**
