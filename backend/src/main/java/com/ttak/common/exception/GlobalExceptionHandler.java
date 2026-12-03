@@ -1,0 +1,186 @@
+package com.ttak.common.exception;
+
+import com.ttak.common.response.ApiResponse;
+import com.ttak.common.response.FieldErrorResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 모든 예외를 API 명세 1.3 형식의 응답으로 바꾸는 곳 (conventions.md 8장).
+ *
+ * 지키는 것
+ * - 응답 메시지는 ErrorCode의 메시지만 쓴다. e.getMessage()는 detail이 들어 있어서 로그에만 쓴다.
+ * - 사용자가 보낸 값은 응답에도 로그에도 남기지 않는다 (conventions.md 10장 L-2, L-5).
+ * - 예상하지 못한 예외는 500 INTERNAL_ERROR만 돌려주고, 원인은 로그에만 남긴다 (api.md 1.4).
+ */
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private static final String INVALID_FORMAT = "형식이 올바르지 않습니다";
+    private static final String REQUIRED = "필수 값입니다";
+
+    /**
+     * DB 제약 이름 → 에러 코드 (conventions.md 18장).
+     * 기능을 만들 때 추가한다. 예: uk_member_login_id → LOGIN_ID_DUPLICATED (#6)
+     */
+    private static final Map<String, ErrorCode> CONSTRAINT_ERROR_CODES = Map.of();
+
+    /** MySQL 오류 메시지에서 제약 이름만 꺼낸다. 유니크, CHECK, 외래 키 순서. */
+    private static final Pattern CONSTRAINT_NAME = Pattern.compile(
+            "for key '(?:[^'.]+\\.)?([^']+)'|constraint '([^']+)'|CONSTRAINT `([^`]+)`",
+            Pattern.CASE_INSENSITIVE);
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException e, HttpServletRequest request) {
+        ErrorCode code = e.getErrorCode();
+        if (code.getStatus() >= 500) {
+            log.warn("{} {} -> {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        } else {
+            log.info("{} {} -> {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        }
+        return respond(code);
+    }
+
+    /** @Valid @RequestBody, @ModelAttribute 검증 실패. MethodArgumentNotValidException도 여기로 온다. */
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBind(BindException e, HttpServletRequest request) {
+        List<FieldErrorResponse> fields = e.getBindingResult().getFieldErrors().stream()
+                .map(GlobalExceptionHandler::toFieldError)
+                .toList();
+        return invalidInput(fields, request);
+    }
+
+    /** @RequestParam, @PathVariable에 붙인 @Size, @Max 같은 검증 실패. */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodValidation(HandlerMethodValidationException e,
+                                                                    HttpServletRequest request) {
+        List<FieldErrorResponse> fields = e.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> error instanceof FieldError fieldError
+                                ? toFieldError(fieldError)
+                                : new FieldErrorResponse(result.getMethodParameter().getParameterName(), reasonOf(error))))
+                .toList();
+        return invalidInput(fields, request);
+    }
+
+    /** /items/abc처럼 숫자 자리에 글자가 온 경우. 들어온 값은 돌려주지 않는다. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e,
+                                                                HttpServletRequest request) {
+        return invalidInput(List.of(new FieldErrorResponse(e.getName(), INVALID_FORMAT)), request);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingParameter(MissingServletRequestParameterException e,
+                                                                    HttpServletRequest request) {
+        return invalidInput(List.of(new FieldErrorResponse(e.getParameterName(), REQUIRED)), request);
+    }
+
+    /**
+     * JSON 문법이 틀렸거나 타입이 맞지 않음 ({"price": "abc"}).
+     * Jackson 메시지에는 보낸 값이 들어 있어서(from String "abc") 로그에도 예외 이름만 남긴다 (L-5).
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException e,
+                                                               HttpServletRequest request) {
+        log.info("{} {} -> 요청 본문을 읽을 수 없음 ({})",
+                request.getMethod(), request.getRequestURI(), e.getMostSpecificCause().getClass().getSimpleName());
+        return respond(ErrorCode.INVALID_INPUT);
+    }
+
+    @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+    public ResponseEntity<ApiResponse<Void>> handleNotFound(Exception e, HttpServletRequest request) {
+        log.info("{} {} -> 없는 주소", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.NOT_FOUND);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException e,
+                                                                      HttpServletRequest request) {
+        log.info("{} {} -> 지원하지 않는 메서드", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.METHOD_NOT_ALLOWED);
+    }
+
+    /**
+     * DB 제약 위반. 원본 메시지에는 입력값이 들어 있어서
+     * (Duplicate entry '0000000000' for key ...) 로그에 남기지 않고 제약 이름만 남긴다 (L-2).
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException e,
+                                                                 HttpServletRequest request) {
+        String constraint = constraintName(e.getMostSpecificCause().getMessage());
+        ErrorCode code = constraint == null ? null : CONSTRAINT_ERROR_CODES.get(constraint);
+        if (code != null) {
+            log.info("{} {} -> {} (제약 {})", request.getMethod(), request.getRequestURI(), code, constraint);
+            return respond(code);
+        }
+        log.error("{} {} -> 처리하지 않은 DB 제약 위반: 제약={}, 예외={}",
+                request.getMethod(), request.getRequestURI(), constraint, e.getClass().getSimpleName());
+        return respond(ErrorCode.INTERNAL_ERROR);
+    }
+
+    /** 예상하지 못한 예외. 원인은 로그에만 남긴다. */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e, HttpServletRequest request) {
+        log.error("{} {} -> 처리하지 못한 예외", request.getMethod(), request.getRequestURI(), e);
+        return respond(ErrorCode.INTERNAL_ERROR);
+    }
+
+    static String constraintName(String message) {
+        if (message == null) {
+            return null;
+        }
+        Matcher matcher = CONSTRAINT_NAME.matcher(message);
+        if (!matcher.find()) {
+            return null;
+        }
+        for (int group = 1; group <= matcher.groupCount(); group++) {
+            if (matcher.group(group) != null) {
+                return matcher.group(group);
+            }
+        }
+        return null;
+    }
+
+    /** 타입 변환 실패의 기본 메시지에는 보낸 값이 들어 있어서 고정 문장으로 바꾼다 (L-5). */
+    private static FieldErrorResponse toFieldError(FieldError error) {
+        String reason = error.isBindingFailure() ? INVALID_FORMAT : reasonOf(error);
+        return new FieldErrorResponse(error.getField(), reason);
+    }
+
+    private static String reasonOf(MessageSourceResolvable error) {
+        return Objects.requireNonNullElse(error.getDefaultMessage(), INVALID_FORMAT);
+    }
+
+    private ResponseEntity<ApiResponse<Void>> invalidInput(List<FieldErrorResponse> fields, HttpServletRequest request) {
+        log.info("{} {} -> 입력값 검증 실패: {}", request.getMethod(), request.getRequestURI(),
+                fields.stream().map(FieldErrorResponse::field).toList());
+        return ResponseEntity.status(ErrorCode.INVALID_INPUT.getStatus()).body(ApiResponse.invalidInput(fields));
+    }
+
+    private ResponseEntity<ApiResponse<Void>> respond(ErrorCode code) {
+        return ResponseEntity.status(code.getStatus()).body(ApiResponse.fail(code));
+    }
+}

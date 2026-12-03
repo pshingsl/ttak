@@ -17,6 +17,8 @@ public enum ErrorCode {
     INVALID_INPUT(400, "입력값이 올바르지 않습니다"),
     UNAUTHORIZED(401, "로그인이 필요합니다"),
     FORBIDDEN(403, "권한이 없습니다"),
+    NOT_FOUND(404, "요청한 주소를 찾을 수 없습니다."),
+    METHOD_NOT_ALLOWED(405,"지원하지 않는 요청 방식입니다."),
     INTERNAL_ERROR(500, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요");
 
     private final int status;
