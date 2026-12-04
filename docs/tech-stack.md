@@ -31,6 +31,8 @@
 | spring-dotenv | **5.1.0** | Ticksy와 같은 방식. 비밀값을 `.env`에 두고 Git에 올리지 않음 |
 | Spring Configuration Processor | Spring Boot가 관리 | `ttak.*` 설정 키를 yml에서 자동 완성하고 오타를 잡아줌. 컴파일할 때만 쓰고 실행 파일에는 들어가지 않음 |
 | Lombok | Spring Boot가 관리 | `@Getter`, `@RequiredArgsConstructor`만 쓴다. `@Setter`, `@Data`는 쓰지 않는다 (setter로 상태 변경 금지) |
+| Bucket4j (`bucket4j_jdk17-core`) | **8.23.0** | 인증 API의 IP별 요청 수 제한(1분 20회, S-02). 토큰 버킷 방식이라 시간 계산을 직접 짜지 않음. 아래 2.4 참고 |
+| Caffeine | Spring Boot가 관리 | 로그인 실패 횟수(아이디+IP 5회, 15분)와 IP별 버킷을 메모리에 보관. 개수 상한과 자동 삭제가 있어 메모리가 무한히 늘지 않음 |
 
 ### Spring Boot 스타터
 
@@ -154,6 +156,20 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 | Testcontainers 2.x | 모듈 이름에 `testcontainers-` 접두사 |
 | 스타터 이름 변경 | `spring-boot-starter-web`이 아니라 `spring-boot-starter-webmvc` |
 
+### 2.4 요청 수 제한을 Bucket4j + Caffeine으로 정한 이유 (#6)
+
+| 선택지 | 판단 |
+|---|---|
+| Caffeine만 | IP별 1분 20회를 `expireAfterWrite`로 만들면, 횟수를 올릴 때마다 1분을 다시 세서 50초마다 요청하는 정상 사용자가 17분 뒤 막힘. 막으려면 `Expiry`를 직접 구현해야 하고, 고정 창이라 경계에서 2초에 40번까지 통과함 |
+| **Bucket4j + Caffeine (선택)** | 시간 계산은 Bucket4j의 토큰 버킷이 하고, Caffeine은 버킷과 실패 횟수를 보관하고 상한을 넘으면 지움. 추가 의존성 1개(다른 라이브러리에 의존하지 않음) |
+| 직접 구현 (`ConcurrentHashMap`) | 스스로 지우지 않아서, 아이디를 바꿔 가며 보내는 공격에 메모리가 계속 늘어남 |
+| Resilience4j `RateLimiter` | 서버 전체에 하나를 거는 도구라 "IP마다 20회"에 맞지 않음 |
+
+로그인 실패(아이디+IP 5회 → 15분)는 "마지막 실패로부터 15분"이라 Caffeine의 `expireAfterWrite`가 원하는 동작 그대로라서 Caffeine만 씁니다.
+
+**한계**: 기록은 앱 메모리에 있어서 재시작하면 지워지고(API 4.1에서 받아들임), 개수 상한을 넘으면 오래된 기록부터 지워집니다.
+IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀릴 수 있지만, IP 하나로는 1분에 20개까지만 만들 수 있어 서버 1대 규모에서는 받아들입니다.
+
 ---
 
 ### 백엔드에 넣지 않은 것
@@ -214,6 +230,10 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 | 배포 서버 | Oracle Cloud 무료 ARM (2 OCPU, 12GB) | 서버의 CPU가 ARM이라 Docker 이미지가 ARM을 지원해야 함 |
 | 프론트 배포 | Vercel | |
 
+**앱은 1개만 띄운다.** 무료 서버 1대의 메모리를 컨테이너끼리 나눠 쓰기 때문이다 (NFR-ENV-01).
+이 전제로 정한 것: 로그인 실패 기록과 요청 수 제한을 메모리에 둠(S-02, 2.4), 배치를 `@Scheduled`로 실행.
+앱을 늘리려면: 실패 기록과 요청 수 제한은 Redis로(Bucket4j의 Redis 연동), 배치는 한 서버에서만 실행되게(ShedLock 등) 바꾼다. 이때 ADR을 쓴다.
+
 ---
 
 ## 5. 개발 환경
@@ -266,3 +286,4 @@ V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스
 | 0.5 | 2026-11-30 | 검증 결과 기록: V-02, V-03, V-05 완료, V-04·V-07 일부 완료 |
 | 0.6 | 2026-12-01 | V-06 로컬 통과와 첫 실행 실패 원인 기록 |
 | 0.7 | 2026-12-01 | V-06 GitHub Actions 통과 기록 (뼈대 검증 완료) |
+| 0.8 | 2026-12-04 | 요청 수 제한 라이브러리 결정: Bucket4j 8.23.0 + Caffeine (2.4). 앱 1개 전제와 늘릴 때 바꿀 것 명시 (#6 시작 전 결정) |
