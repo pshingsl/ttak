@@ -640,6 +640,7 @@ dump*.sql
 |---|---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | DB 접속 | |
 | `JWT_SECRET` | 토큰 서명 | |
+| `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD` | 첫 관리자 계정 (FR-AUTH-04) | 아래 "관리자 계정" 참고. **비어 있으면 만들지 않고 넘어감** (기본값 없음 규칙의 유일한 예외) |
 | `ACCOUNT_ENCRYPTION_KEY_V1` | 계좌번호 암호화 키 1번 (POL-37). 32바이트를 Base64로 | **잃어버리면 그 키로 잠근 계좌번호를 복구할 수 없음.** 서버 밖에도 따로 보관. 키를 바꾸면 `_V2`를 추가하고 `_V1`은 지우지 않음 |
 | `TOSS_SECRET_KEY` | 결제 승인, 취소 | |
 | `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 로그인 | 리다이렉트 주소는 로컬과 서버가 다름 |
@@ -654,6 +655,24 @@ dump*.sql
 | `VITE_TOSS_CLIENT_KEY` | 결제창 (공개 키) |
 
 - **`VITE_`로 시작하는 값은 빌드 결과물에 그대로 들어가서 누구나 볼 수 있습니다.** 공개해도 되는 값만 넣습니다. 시크릿 키는 절대 넣지 않습니다.
+
+### 관리자 계정 (FR-AUTH-04)
+
+관리자는 회원가입으로 만들 수 없고, 비밀번호와 해시를 Git에 올리지 않습니다.
+그래서 **서버가 켜질 때 환경변수 `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD`로 만듭니다.**
+
+1. **그 아이디의 관리자가 없을 때만 만들고, 있으면 아무것도 바꾸지 않습니다.**
+   켤 때마다 덮어쓰면, 관리자 화면에서 바꾼 비밀번호가 재시작 때 `.env` 값으로 몰래 되돌아갑니다.
+2. **비밀번호가 12자보다 짧으면 서버가 켜지지 않습니다.**
+3. **로그에는 `adminId`만 남깁니다.** 관리자 아이디는 공개하지 않는 값이라 로그에도 남기지 않습니다.
+4. **두 값이 비어 있으면 만들지 않고 넘어갑니다.** 관리자 생성은 서버가 돌아가는 데 꼭 필요한 기능이 아니라서,
+   `.env`가 없는 GitHub Actions에서도 테스트가 돌게 하기 위해서입니다. 설정 파일에는 `${ADMIN_LOGIN_ID:}`처럼 **빈 기본값**만 씁니다.
+   빈 값은 비밀이 아니라서 "비밀값에 기본값을 넣지 않는다" 규칙을 어기지 않습니다.
+
+다른 방법을 쓰지 않은 이유
+- 마이그레이션에 해시를 넣기: 공개 저장소의 해시는 누구나 내려받아 시간 제한 없이 맞혀 볼 수 있음 (로그인 시도 제한이 소용없음)
+- 첫 접속 때 관리자 만들기 화면: 배포 직후 나보다 먼저 들어온 사람이 관리자가 됨
+- 서버 DB에 직접 INSERT: 무료 서버가 회수되어 다시 만들 때 빠뜨리기 쉬움 (NFR-AVL-04)
 
 ### 정책 숫자
 
@@ -871,6 +890,8 @@ DB_USERNAME=
 DB_PASSWORD=
 
 # 인증
+ADMIN_LOGIN_ID=
+ADMIN_PASSWORD=
 JWT_SECRET=
 KAKAO_CLIENT_ID=
 KAKAO_CLIENT_SECRET=
@@ -896,6 +917,8 @@ DB_URL=jdbc:mysql://localhost:3306/ttak?serverTimezone=Asia/Seoul&characterEncod
 DB_USERNAME=ttak_app
 DB_PASSWORD=<내 DB 비밀번호>
 
+ADMIN_LOGIN_ID=<공개하지 않는 관리자 아이디>
+ADMIN_PASSWORD=<12자 이상>
 JWT_SECRET=<32바이트 이상 무작위 문자열>
 KAKAO_CLIENT_ID=<카카오 개발자 콘솔의 REST API 키>
 KAKAO_CLIENT_SECRET=<카카오 개발자 콘솔의 Client Secret>
@@ -1141,3 +1164,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 2.1 | 2026-12-03 | 3장·7장: DB 변환은 TypeHandler가 하고, NULL 허용 금액 컬럼은 CHECK와 생성 메서드로 막음. 8장: 로그용 `detail`(ID만), 에러 메시지에 정책 숫자 금지, 쓰는 상태 코드 목록 (#5 묶음 2-B·3 검토) |
 | 2.2 | 2026-12-03 | 8장: 상태 목록에 405 추가, `detail`에 넣어도 되는 값(숫자 ID, 주문번호)과 안 되는 값 구체화 (#5 묶음 4 검토) |
 | 2.3 | 2026-12-03 | 8장: Security 401·403도 GlobalExceptionHandler로 처리, 메서드 보안을 쓰지 않는 이유 (#5 묶음 5) |
+| 2.4 | 2026-12-04 | 16장: 관리자 계정은 서버 시작 때 환경변수로 생성(없을 때만, 12자 이상, 로그에 아이디 없음, 비어 있으면 건너뜀) (#6 시작 전 결정) |
