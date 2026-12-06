@@ -165,6 +165,8 @@ GET /api/seller/settlements?page=0&size=20&sort=periodStart,desc
 
 Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라우저 기록과 서버 로그에 남기 때문입니다.
 
+로그인 요청 정보(`state`)는 1~3 단계 동안만 세션에 보관하고, 로그인이 끝나면 세션을 지웁니다. 로그인한 뒤의 인증은 세션이 아니라 Access Token으로 합니다. (ADR 0002)
+
 > **배포 구조 확인 필요**: 프론트(Vercel)와 백엔드(Oracle Cloud)의 도메인이 다르면, 브라우저에 따라 Refresh Token 쿠키가 막힐 수 있습니다.
 > Vercel에서 `/api/*` 요청을 백엔드로 전달(rewrite)해 같은 도메인처럼 쓰는 방법을 우선 검토하고, 걷는 뼈대 단계에서 확인한 뒤 ADR로 정합니다.
 
