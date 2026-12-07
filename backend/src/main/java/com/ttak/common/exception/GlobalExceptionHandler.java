@@ -49,7 +49,10 @@ public class GlobalExceptionHandler {
      * DB 제약 이름 → 에러 코드 (conventions.md 18장).
      * 기능을 만들 때 추가한다. 예: uk_member_login_id → LOGIN_ID_DUPLICATED (#6)
      */
-    private static final Map<String, ErrorCode> CONSTRAINT_ERROR_CODES = Map.of();
+    private static final Map<String, ErrorCode> CONSTRAINT_ERROR_CODES = Map.of(
+            // 회원가입: 중복 확인을 통과한 뒤 다른 사람이 먼저 같은 아이디로 가입한 경우 (API 4.1-1)
+            "uk_member_login_id", ErrorCode.LOGIN_ID_DUPLICATED
+    );
 
     /** MySQL 오류 메시지에서 제약 이름만 꺼낸다. 유니크, CHECK, 외래 키 순서. */
     private static final Pattern CONSTRAINT_NAME = Pattern.compile(

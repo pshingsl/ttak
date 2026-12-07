@@ -28,6 +28,14 @@ class MemberTest {
         assertThat(member.getUpdatedAt()).isEqualTo(NOW);
     }
 
+    @Test
+    @DisplayName("[ERD member] 닉네임이 DB 컬럼 길이(50자)를 넘으면 만들 수 없다 (DTO를 거치지 않는 카카오 가입 대비)")
+    void tooLongNicknameIsRejected() {
+        assertThatThrownBy(() -> Member.signUpWithLoginId("testuser01", HASH, "가".repeat(51), NOW))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("nickname");
+    }
+
     @ParameterizedTest(name = "[{index}] \"{0}\"")
     @NullAndEmptySource
     @ValueSource(strings = {" "})
