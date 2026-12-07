@@ -31,12 +31,20 @@ class MemberServiceTest {
     @Test
     @DisplayName("[API 4.2-1] 정상 회원이면 아이디와 닉네임을 돌려준다")
     void returnsMe() {
-        Member member = Member.signUpWithLoginId("metest01", "$2a$10$hash", "내정보테스트",
-                LocalDateTime.of(2026, 12, 8, 10, 0));
+        // DB에서 읽은 회원처럼 memberId까지 있는 Member가 필요하다.
+        // Member.signUpWithLoginId()로 만들면 아직 저장 전이라 memberId가 null이고,
+        // MeResponse의 long memberId에 null을 넣다가 NullPointerException이 난다 (언박싱).
+        // 그래서 mock으로 "DB에서 읽어 온 회원"을 흉내 낸다.
+        Member member = mock(Member.class);
+        given(member.isActive()).willReturn(true);
+        given(member.getMemberId()).willReturn(1L);
+        given(member.getLoginId()).willReturn("metest01");
+        given(member.getNickname()).willReturn("내정보테스트");
         given(memberMapper.findById(1L)).willReturn(Optional.of(member));
 
         MeResponse me = memberService.getMe(1L);
 
+        assertThat(me.memberId()).isEqualTo(1L);
         assertThat(me.loginId()).isEqualTo("metest01");
         assertThat(me.nickname()).isEqualTo("내정보테스트");
     }
