@@ -22,7 +22,8 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
  * 그래서 "막아야 할 데이터를 넣어 보고, 정말 막히는지" 직접 확인한다.
  *
  * [어떻게 테스트하나]
- * - @SpringBootTest + TestcontainersConfiguration: Docker로 진짜 MySQL 8.0.42를 띄우고,
+ * - @IntegrationTest: 앱 전체를 띄우고(@SpringBootTest), 테스트용 가짜 설정을 쓰고(@ActiveProfiles("test")),
+ *   Docker로 진짜 MySQL 8.0.42를 띄운다(TestcontainersConfiguration).
  *   서버가 켜질 때 Flyway가 V1, V2를 실행해서 테이블을 만든다.
  * - JdbcTemplate: SQL을 직접 실행하는 Spring 도구. 아직 매퍼가 없어서 이걸로 INSERT한다.
  * - @Transactional: 테스트 메서드가 끝나면 넣은 데이터를 모두 되돌린다(롤백).
