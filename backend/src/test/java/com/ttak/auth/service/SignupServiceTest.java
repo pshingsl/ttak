@@ -1,6 +1,7 @@
 package com.ttak.auth.service;
 
 import com.ttak.auth.dto.SignupRequest;
+import com.ttak.auth.dto.SignupResponse;
 import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.time.TestClock;
@@ -15,13 +16,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
+import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,7 +65,23 @@ class SignupServiceTest {
         given(memberMapper.existsByLoginId("testuser01")).willReturn(false);
         given(passwordEncoder.encode("Test1234!")).willReturn(HASH);
 
-        signupService.signup(REQUEST);
+        // 진짜 MyBatis는 INSERT 후 DB가 만든 ID를 member 객체에 채운다 (MemberMapper.xml의 useGeneratedKeys).
+        // 가짜 매퍼는 아무것도 안 하므로, 같은 일을 직접 흉내 낸다.
+        // 안 하면 memberId가 null이라 SignupResponse(long)으로 바꿀 때 NullPointerException이 난다.
+        //
+        // willAnswer(...): 이 메서드가 불리면 이 코드를 실행해라.
+        // invocation.getArgument(0): insert()에 넘어온 첫 번째 값 = 저장하려는 Member
+        // ReflectionTestUtils.setField: private 필드에 값을 강제로 넣는 Spring 테스트 도구 (MyBatis가 하는 방식과 같음)
+        willAnswer(invocation -> {
+            // getArgument(0)은 받는 쪽이 원하는 타입으로 맞춰 주는 메서드라, 바로 setField에 넘기면
+            // 자바가 setField(Class, ...) 쪽을 골라 ClassCastException이 난다.
+            // 그래서 먼저 Member 변수로 받아 타입을 분명히 한 뒤 넘긴다.
+            Member member = invocation.getArgument(0);
+            ReflectionTestUtils.setField(member, "memberId", 1L);
+            return null;   // insert()는 void라서 돌려줄 값이 없다
+        }).given(memberMapper).insert(any(Member.class));
+
+        SignupResponse response = signupService.signup(REQUEST);
 
         // ArgumentCaptor: 가짜 매퍼에 "실제로 어떤 값이 넘어갔는지" 붙잡아서 꺼내 보는 도구
         ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
@@ -73,6 +90,7 @@ class SignupServiceTest {
 
         assertThat(saved.getPasswordHash()).isEqualTo(HASH);
         assertThat(saved.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 7, 10, 0));
+        assertThat(response.memberId()).isEqualTo(1L);   // 저장 후 채워진 ID를 응답에 담는지도 확인
     }
 
     @Test

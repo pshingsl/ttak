@@ -70,6 +70,12 @@ class GlobalExceptionHandlerTest {
             throw new DuplicateKeyException(
                     "Duplicate entry '0000000000' for key 'seller.uk_seller_active_business_number'");
         }
+
+        @GetMapping("/duplicate-login-id")
+        public void duplicateLoginId() {
+            throw new DuplicateKeyException(
+                    "Duplicate entry 'testuser01' for key 'member.uk_member_login_id'");
+        }
     }
 
     public record TestRequest(@Min(100) long price) {
@@ -180,12 +186,6 @@ class GlobalExceptionHandlerTest {
                 Arguments.of("알 수 없는 메시지", "Connection refused", null),
                 Arguments.of("메시지 없음", null, null)
         );
-    }
-
-    @GetMapping("/duplicate-login-id")
-    public void duplicateLoginId() {
-        throw new DuplicateKeyException(
-                "Duplicate entry 'testuser01' for key 'member.uk_member_login_id'");
     }
 
     @Test
