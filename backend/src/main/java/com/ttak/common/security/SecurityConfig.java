@@ -9,6 +9,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -38,13 +39,21 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   @Qualifier("handlerExceptionResolver")HandlerExceptionResolver exceptionResolver) throws Exception {
+                                                   @Qualifier("handlerExceptionResolver")HandlerExceptionResolver exceptionResolver,
+                                                   JwtProvider jwtProvider) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                // ★ JWT 필터를 Security 필터 줄에 끼운다.
+                // UsernamePasswordAuthenticationFilter(아이디·비밀번호 폼 로그인 필터) "앞"에 둔다.
+                // 폼 로그인은 꺼 놨지만, 이 이름이 "인증을 처리하는 자리"의 기준점으로 쓰인다.
+                // 이 위치여야 아래 authorizeHttpRequests 규칙이 검사하기 전에 SecurityContext가 채워진다.
+                // new로 만드는 이유는 JwtAuthenticationFilter의 주석 참고 (두 번 실행 방지).
+                .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()

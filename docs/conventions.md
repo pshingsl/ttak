@@ -386,6 +386,10 @@ if (!schedule.isBookingOpen()) {
 - 본문은 given / when / then으로 나눕니다.
 - 시간은 고정된 `Clock`, 데이터는 고정된 값으로 씁니다. 무작위 값은 쓰지 않습니다.
 - 매퍼 테스트는 Testcontainers로 실제 MySQL을 띄워서 합니다. (H2는 MySQL과 문법이 달라 쓰지 않습니다)
+- 앱 전체를 띄우는 통합 테스트는 `@SpringBootTest` 대신 **`@IntegrationTest`**를 붙입니다.
+  `@ActiveProfiles("test")`를 빠뜨리면 내 PC에서는 `.env`의 진짜 비밀값을 읽어 통과하고, `.env`가 없는 GitHub Actions에서만 실패하기 때문입니다.
+  `@IntegrationTest`는 `@SpringBootTest`, `@ActiveProfiles("test")`, `@Import(TestcontainersConfiguration.class)`를 한 번에 붙입니다.
+- 지역 변수에 `var`를 쓰지 않고 타입을 적습니다. 코드를 읽을 때 타입이 바로 보이게 하기 위해서입니다.
 
 ```java
 @Test

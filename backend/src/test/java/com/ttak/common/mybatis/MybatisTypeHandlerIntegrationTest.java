@@ -1,18 +1,16 @@
 package com.ttak.common.mybatis;
 
-
+import com.ttak.IntegrationTest;
 import com.ttak.common.money.FeeRate;
 import com.ttak.common.money.Money;
 import com.ttak.TestcontainersConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
+@IntegrationTest
 @Import(TestcontainersConfiguration.class)
 class MybatisTypeHandlerIntegrationTest {
 

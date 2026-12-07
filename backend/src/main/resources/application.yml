@@ -53,3 +53,8 @@ ttak:
     payout-max-attempts: 3                   # POL-20
     fee-rate-max-bps: 3000                   # POL-03 (30%)
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
+
+  # Access Token (NFR-SEC-02). 비밀키는 환경변수로만 받는다 (conventions.md 16장)
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 30m
