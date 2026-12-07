@@ -17,4 +17,4 @@ AI가 낸 결과를 그대로 쓰지 않고 검증했다는 기록입니다.
 | 2026-12-08 | #6 인증 | `MemberServiceTest`에서 `Member.signUpWithLoginId()`로 만든 회원을 조회 결과로 씀 | 저장 전이라 `memberId`가 null이고, `MeResponse`의 `long`에 넣다가 NPE. 12/7과 같은 종류의 실수 | 테스트 실패로 발견. mock으로 "DB에서 읽은 회원"을 흉내 냄 |
 | 2026-12-08 | #6 인증 | api.md 변경 이력 예시에 0.6 줄을 `(기존 내용 그대로)`로 줄여서 보여 줌 | 안내 문구가 실제 문서에 그대로 들어가 0.6 내용이 지워짐 | 푸시 검토에서 발견. Git 이력에서 되살림. 예시에는 줄인 내용을 넣지 않기로 함 |
 | 2026-12-08 | #6 인증 | 누락 검토에서 파일 목록만 대조하고 "코드와 테스트는 빠진 게 없다"고 답함 | `application.yml`의 `cookie-secure`가 `false`, `forward-headers-strategy`가 없음, local의 `cookie-secure` 없음. 둘은 배포 시 보안 문제 | 사용자가 다시 요청해서 설정 값까지 대조해 발견. 배포 값을 확인하는 `DeployConfigPolicyTest` 추가 |
-| 2026-12-08 | #6 인증 | 6-4, 6-5c에서 `AdminAuthService`, `Admin`, `RefreshTokenProperties`, 응답 `toString()` 가리기의 테스트를 만들지 않음 | 관리자 잠금 키 `"admin:"`을 지워도 테스트가 통과하는 상태였음 | 전체 검사에서 "테스트가 없는 main 클래스"를 찾아 발견. 테스트 17개 추가 (#51) | 
+| 2026-12-08 | #6 인증 | 6-4, 6-5c에서 `AdminAuthService`, `Admin`, `RefreshTokenProperties`, 응답 `toString()` 가리기의 테스트를 만들지 않음 | 관리자 잠금 키 `"admin:"`을 지워도 테스트가 통과하는 상태였음 | 전체 검사에서 "테스트가 없는 main 클래스"를 찾아 발견. 테스트 17개 추가 (#51) |
