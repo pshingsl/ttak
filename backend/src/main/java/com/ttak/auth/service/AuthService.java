@@ -40,6 +40,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final JwtProvider jwtProvider;
     private final Clock clock;
+    private final LoginAttemptLimiter loginAttemptLimiter;
 
     /**
      * 없는 아이디로 로그인할 때 비교에 쓰는 가짜 해시. 서버가 켜질 때 한 번 만든다.
@@ -54,12 +55,14 @@ public class AuthService {
 
     // 가짜 해시를 만드는 코드가 있어서 @RequiredArgsConstructor 대신 생성자를 직접 쓴다.
     public AuthService(MemberMapper memberMapper, PasswordEncoder passwordEncoder,
-                       RefreshTokenService refreshTokenService, JwtProvider jwtProvider, Clock clock) {
+                       RefreshTokenService refreshTokenService, JwtProvider jwtProvider, Clock clock,
+                       LoginAttemptLimiter loginAttemptLimiter) {
         this.memberMapper = memberMapper;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokenService = refreshTokenService;
         this.jwtProvider = jwtProvider;
         this.clock = clock;
+        this.loginAttemptLimiter = loginAttemptLimiter;
         this.dummyHash = passwordEncoder.encode("dummy-" + UUID.randomUUID());
     }
 
@@ -72,7 +75,9 @@ public class AuthService {
      * 탈퇴 확인을 먼저 하면, 비밀번호를 모르는 사람에게도 "이 아이디는 있었는데 탈퇴했다"가 드러난다.
      * 비밀번호를 맞힌 사람(= 본인)에게만 탈퇴 사실을 알려준다.
      */
-    public IssuedTokens login(LoginRequest request) {
+    public IssuedTokens login(LoginRequest request, String clientIp) {
+        loginAttemptLimiter.checkNotLocked(request.loginId(), clientIp);
+
         // 72바이트를 넘으면 BCrypt가 비교하지 못하거나(버전에 따라 예외) 뒤를 무시한다.
         // 가입 규칙상 그런 비밀번호는 있을 수 없으니, 비교하지 않고 바로 실패로 답한다.
         if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
@@ -86,8 +91,11 @@ public class AuthService {
         boolean passwordMatches = passwordEncoder.matches(request.password(), hashToCompare);
 
         if (found.isEmpty() || !passwordMatches) {
+            loginAttemptLimiter.recordFailure(request.loginId(), clientIp);
             throw invalidCredentials();
         }
+
+        loginAttemptLimiter.recordSuccess(request.loginId(), clientIp);
 
         Member member = found.get();
         if (!member.isActive()) {

@@ -14,3 +14,13 @@
 ttak:
   jwt:
     secret: test-only-jwt-secret-not-used-anywhere-else-0000000000
+
+  # 테스트용으로 제한을 사실상 없앤다.
+  # 통합 테스트들은 앱 하나를 같이 쓰고(TestClock도 멈춰 있음), 모두 127.0.0.1에서 요청한다.
+  # 제한을 실제 값(20)으로 두면 테스트 클래스들의 인증 요청이 합쳐져 20번을 넘는 순간, 관계없는 테스트가 429로 실패한다.
+  # 제한 자체는 LoginAttemptLimiterTest, AuthRateLimitFilterTest에서 실제 값으로 따로 확인한다.
+  auth-limit:
+    login-max-failures: 1000
+    login-lock-duration: 15m
+    requests-per-minute: 100000
+    max-tracked-keys: 100000

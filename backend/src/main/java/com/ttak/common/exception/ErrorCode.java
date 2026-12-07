@@ -23,6 +23,8 @@ public enum ErrorCode {
     NOT_FOUND(404, "요청한 주소를 찾을 수 없습니다"),
     METHOD_NOT_ALLOWED(405, "지원하지 않는 요청 방식입니다"),
     LOGIN_ID_DUPLICATED(409, "이미 사용 중인 아이디입니다"),
+    TOO_MANY_LOGIN_ATTEMPTS(429, "로그인 실패가 많아 잠시 막혔습니다. 잠시 후 다시 시도해 주세요"),
+    TOO_MANY_REQUESTS(429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요"),
     INTERNAL_ERROR(500, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요");
 
     private final int status;
