@@ -1,11 +1,9 @@
 package com.ttak.auth;
 
-import com.ttak.TestcontainersConfiguration;
+import com.ttak.IntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -30,8 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
  * - @Transactional: 테스트 메서드가 끝나면 넣은 데이터를 모두 되돌린다(롤백).
  *   그래서 테스트끼리 데이터가 섞이지 않고, 같은 아이디를 여러 테스트에서 써도 된다.
  */
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 @Transactional
 class AuthTablesTest {
 
