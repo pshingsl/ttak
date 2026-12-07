@@ -48,6 +48,10 @@ dependencies {
 	annotationProcessor 'org.projectlombok:lombok'
 	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
 
+	// 요청 수 제한 (S-02)
+	implementation 'com.bucket4j:bucket4j_jdk17-core:8.23.0'
+	implementation 'com.github.ben-manes.caffeine:caffeine'
+
 	// 테스트
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'

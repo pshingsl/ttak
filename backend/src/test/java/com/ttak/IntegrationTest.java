@@ -20,11 +20,12 @@ import java.lang.annotation.Target;
  * 왜 묶었나:
  * @ActiveProfiles("test")를 빠뜨리면 내 PC에서는 .env의 진짜 비밀값을 읽어 통과하고,
  * .env가 없는 GitHub Actions에서만 실패한다. 하나로 묶으면 빠뜨릴 수 없다.
+ * @Import(TestClockConfiguration.class)      진짜 시계 대신 움직일 수 있는 TestClock을 씀
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class})
 public @interface IntegrationTest {
 }
