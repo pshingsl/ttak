@@ -54,6 +54,13 @@ ttak:
     fee-rate-max-bps: 3000                   # POL-03 (30%)
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
 
+  # 로그인 시도·요청 수 제한 (S-02, NFR-SEC-10). 정책 숫자라 코드에 쓰지 않고 여기 둔다 (conventions.md 16장)
+  auth-limit:
+    login-max-failures: 5          # 아이디+IP로 이만큼 연속 실패하면 잠금
+    login-lock-duration: 15m       # 잠금 시간 (마지막 실패부터)
+    requests-per-minute: 20        # 인증 API의 IP별 1분 요청 수
+    max-tracked-keys: 100000       # 메모리에 기억하는 최대 개수 (넘으면 오래된 것부터 지움, tech-stack.md 2.4)
+
   # Access Token (NFR-SEC-02). 비밀키는 환경변수로만 받는다 (conventions.md 16장)
   jwt:
     secret: ${JWT_SECRET}

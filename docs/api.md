@@ -389,6 +389,9 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 - 성공하면 그 조합의 실패 횟수를 지웁니다.
 - 실패 기록은 서버 메모리에 둡니다 (서버 1대). 재시작하면 지워지는 것은 받아들입니다.
 - IP는 Caddy가 붙여준 `X-Forwarded-For`의 값만 믿습니다. 요청자가 직접 넣은 값을 믿으면 IP를 바꿔가며 제한을 피할 수 있습니다.
+- **IP별 요청 수 제한의 대상**: `/api/auth/**` 전부(로그인, 회원가입, 아이디 확인, 재발급, 로그아웃, 관리자 로그인)와 카카오 로그인 시작(`/oauth2/authorization/**`). 모두 한 통에서 셉니다.
+- 막히면 응답 헤더 `Retry-After`에 몇 초 뒤 다시 시도하면 되는지 담습니다.
+- IP는 `server.forward-headers-strategy: native`로 Tomcat이 판단합니다. 사설 IP(Docker 안의 Caddy)에서 온 `X-Forwarded-For`만 믿습니다.
 
 ### 4.1-1 회원가입
 

@@ -6,6 +6,7 @@ import com.ttak.auth.service.IssuedTokens;
 import com.ttak.auth.service.SignupService;
 import com.ttak.auth.validation.LoginId;
 import com.ttak.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -62,8 +63,9 @@ public class AuthController {
 
     /** ★ 아이디·비밀번호 로그인 (api.md 4.1). Access Token은 본문으로, Refresh Token은 쿠키로. */
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
-        return withRefreshCookie(authService.login(request));
+    public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                            HttpServletRequest httpRequest) {
+        return withRefreshCookie(authService.login(request, httpRequest.getRemoteAddr()));
     }
 
     /**

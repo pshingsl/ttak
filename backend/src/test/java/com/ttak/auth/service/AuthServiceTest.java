@@ -3,6 +3,7 @@ package com.ttak.auth.service;
 import com.ttak.auth.dto.LoginRequest;
 import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
+import com.ttak.common.security.AuthLimitProperties;
 import com.ttak.common.security.JwtProvider;
 import com.ttak.common.time.TestClock;
 import com.ttak.member.domain.Member;
@@ -13,7 +14,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -21,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -39,7 +46,9 @@ class AuthServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private RefreshTokenService refreshTokenService;
     @Mock private JwtProvider jwtProvider;
+    @Mock private LoginAttemptLimiter loginAttemptLimiter;
 
+    private static final String IP = "203.0.113.10";
     private final TestClock clock = TestClock.at("2026-12-08T10:00:00");
 
     private AuthService authService;
@@ -48,7 +57,7 @@ class AuthServiceTest {
     void setUp() {
         // 생성자가 가짜 해시를 만들 때 encode()를 부르므로, 그 결과를 먼저 정해 둔다
         given(passwordEncoder.encode(anyString())).willReturn(DUMMY_HASH);
-        authService = new AuthService(memberMapper, passwordEncoder, refreshTokenService, jwtProvider, clock);
+        authService = new AuthService(memberMapper, passwordEncoder, refreshTokenService, jwtProvider, clock, loginAttemptLimiter);
     }
 
     @Test
@@ -56,7 +65,7 @@ class AuthServiceTest {
     void unknownLoginIdStillComparesPassword() {
         given(memberMapper.findByLoginId("testuser01")).willReturn(Optional.empty());
 
-        assertErrorCode(() -> authService.login(REQUEST), ErrorCode.INVALID_CREDENTIALS);
+        assertErrorCode(() -> authService.login(REQUEST, IP), ErrorCode.INVALID_CREDENTIALS);
 
         // 비교를 "건너뛰지" 않았는지가 핵심
         verify(passwordEncoder).matches("Test1234!", DUMMY_HASH);
@@ -68,7 +77,7 @@ class AuthServiceTest {
         given(memberMapper.findByLoginId("testuser01")).willReturn(Optional.of(activeMember()));
         given(passwordEncoder.matches("Test1234!", HASH)).willReturn(false);
 
-        assertErrorCode(() -> authService.login(REQUEST), ErrorCode.INVALID_CREDENTIALS);
+        assertErrorCode(() -> authService.login(REQUEST, IP), ErrorCode.INVALID_CREDENTIALS);
 
         verify(refreshTokenService, never()).issue(anyLong());
     }
@@ -81,7 +90,7 @@ class AuthServiceTest {
         given(memberMapper.findByLoginId("testuser01")).willReturn(Optional.of(withdrawn));
         given(passwordEncoder.matches("Test1234!", HASH)).willReturn(false);
 
-        assertErrorCode(() -> authService.login(REQUEST), ErrorCode.INVALID_CREDENTIALS);
+        assertErrorCode(() -> authService.login(REQUEST, IP), ErrorCode.INVALID_CREDENTIALS);
     }
 
     @Test
@@ -89,7 +98,7 @@ class AuthServiceTest {
     void passwordOver72BytesIsRejectedWithoutComparing() {
         LoginRequest longPassword = new LoginRequest("testuser01", "가".repeat(25));   // 75바이트
 
-        assertErrorCode(() -> authService.login(longPassword), ErrorCode.INVALID_CREDENTIALS);
+        assertErrorCode(() -> authService.login(longPassword, IP), ErrorCode.INVALID_CREDENTIALS);
 
         verify(memberMapper, never()).findByLoginId(anyString());
     }
@@ -103,7 +112,7 @@ class AuthServiceTest {
         given(jwtProvider.createAccessToken(org.mockito.ArgumentMatchers.any())).willReturn("access-token");
         given(jwtProvider.accessTokenTtl()).willReturn(java.time.Duration.ofMinutes(30));
 
-        IssuedTokens tokens = authService.login(REQUEST);
+        IssuedTokens tokens = authService.login(REQUEST, IP);
 
         assertThat(tokens.refreshToken()).isEqualTo("raw-refresh-token");
         assertThat(tokens.body().accessToken()).isEqualTo("access-token");
@@ -115,6 +124,61 @@ class AuthServiceTest {
     @DisplayName("[API 4.2] 쿠키가 없으면 재발급은 REFRESH_TOKEN_INVALID")
     void refreshWithoutCookieIsInvalid() {
         assertErrorCode(() -> authService.refresh(null), ErrorCode.REFRESH_TOKEN_INVALID);
+    }
+
+    @Test
+    @DisplayName("[S-02] 잠겨 있으면 DB 조회도 비밀번호 비교도 하지 않고 TOO_MANY_LOGIN_ATTEMPTS")
+    void lockedLoginIsRejectedBeforeAnyWork() {
+        willThrow(new BusinessException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS))
+                .given(loginAttemptLimiter).checkNotLocked("testuser01", IP);
+
+        assertErrorCode(() -> authService.login(REQUEST, IP), ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+
+        verify(memberMapper, never()).findByLoginId(anyString());
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("[S-02] 비밀번호가 틀리면 실패를 하나 센다 (없는 아이디도 똑같이)")
+    void failureIsRecorded() {
+        given(memberMapper.findByLoginId("testuser01")).willReturn(Optional.empty());
+
+        assertErrorCode(() -> authService.login(REQUEST, IP), ErrorCode.INVALID_CREDENTIALS);
+
+        verify(loginAttemptLimiter).recordFailure("testuser01", IP);
+    }
+
+    @Test
+    @DisplayName("[S-02] 비밀번호가 맞으면 실패 기록을 지운다")
+    void successResetsFailures() {
+        given(memberMapper.findByLoginId("testuser01")).willReturn(Optional.of(activeMember()));
+        given(passwordEncoder.matches("Test1234!", HASH)).willReturn(true);
+        given(refreshTokenService.issue(anyLong())).willReturn("raw");
+        given(jwtProvider.createAccessToken(org.mockito.ArgumentMatchers.any())).willReturn("access");
+        given(jwtProvider.accessTokenTtl()).willReturn(java.time.Duration.ofMinutes(30));
+
+        authService.login(REQUEST, IP);
+
+        verify(loginAttemptLimiter).recordSuccess("testuser01", IP);
+    }
+
+    @EnableConfigurationProperties(AuthLimitProperties.class)
+    static class TestConfig {
+    }
+
+    @Test
+    @DisplayName("[S-02] application.yml의 제한 값은 5회, 15분, 1분 20회다")
+    void productionValuesMatchPolicy() {
+        new ApplicationContextRunner()
+                // application.yml을 실제 앱처럼 읽게 한다 (프로필은 지정하지 않음 → test 설정이 섞이지 않음)
+                .withInitializer(context -> ConfigDataEnvironmentPostProcessor.applyTo(context.getEnvironment()))
+                .withUserConfiguration(TestConfig.class)
+                .run(context -> {
+                    AuthLimitProperties properties = context.getBean(AuthLimitProperties.class);
+                    assertThat(properties.loginMaxFailures()).isEqualTo(5);
+                    assertThat(properties.loginLockDuration()).isEqualTo(Duration.ofMinutes(15));
+                    assertThat(properties.requestsPerMinute()).isEqualTo(20);
+                });
     }
 
     // ---------------------------------------------------------------

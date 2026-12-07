@@ -5,10 +5,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -23,6 +27,9 @@ class SecurityConfigTest {
 
     @Autowired
     private WebApplicationContext context;
+
+    @Autowired
+    private FilterChainProxy filterChainProxy;
 
     private MockMvc mockMvc;
 
@@ -105,5 +112,18 @@ class SecurityConfigTest {
     void unknownPathIsBlocked() throws Exception {
         mockMvc.perform(get("/internal/anything"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("[S-02] IP별 요청 수 제한 필터가 JWT 필터보다 앞에 연결되어 있다")
+    void rateLimitFilterIsRegisteredBeforeJwtFilter() {
+        // Spring Security가 실제로 쓰는 필터 목록을 순서대로 꺼낸다
+        List<Class<?>> filters = filterChainProxy.getFilterChains().get(0).getFilters().stream()
+                .<Class<?>>map(Object::getClass)
+                .toList();
+
+        assertThat(filters).contains(AuthRateLimitFilter.class, JwtAuthenticationFilter.class);
+        assertThat(filters.indexOf(AuthRateLimitFilter.class))
+                .isLessThan(filters.indexOf(JwtAuthenticationFilter.class));
     }
 }
