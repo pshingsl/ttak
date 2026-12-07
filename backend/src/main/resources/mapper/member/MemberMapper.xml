@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  member 테이블 SQL (ERD member)
+  namespace는 매퍼 인터페이스의 전체 이름과 정확히 같아야 한다. 다르면 "Invalid bound statement" 오류가 난다.
+-->
+<mapper namespace="com.ttak.member.mapper.MemberMapper">
+
+    <!--
+      회원 저장.
+
+      useGeneratedKeys="true": INSERT 후 DB가 AUTO_INCREMENT로 만든 값을 받아 온다.
+      keyProperty="memberId": 받아 온 값을 Member 객체의 memberId 필드에 넣는다.
+        → 서비스에서 insert(member) 다음 줄에 member.getMemberId()를 바로 쓸 수 있다.
+
+      #{...}: 값을 ?로 바꿔서 안전하게 넣는다 (SQL 인젝션 방지). ${...}는 쓰지 않는다 (conventions.md 7장).
+
+      jdbcType=VARCHAR: 값이 null일 수 있는 컬럼에만 붙였다.
+        MyBatis는 null을 보낼 때 타입을 모르면 OTHER라는 타입으로 보내는데,
+        MySQL은 이를 받아 주지만 Oracle은 오류를 낸다. Oracle로 옮길 수도 있다는 전제라(conventions.md 7장) 미리 적어 둔다.
+
+      #{status}: enum은 이름("ACTIVE") 그대로 저장된다.
+      #{createdAt}: LocalDateTime은 MyBatis가 DATETIME으로 알아서 바꿔 준다.
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="memberId">
+        INSERT INTO member (
+        kakao_id, login_id, password_hash, nickname, email,
+        status, created_at, updated_at
+        ) VALUES (
+        #{kakaoId,jdbcType=VARCHAR}, #{loginId,jdbcType=VARCHAR}, #{passwordHash,jdbcType=VARCHAR},
+        #{nickname}, #{email,jdbcType=VARCHAR},
+        #{status}, #{createdAt}, #{updatedAt}
+        )
+    </insert>
+
+    <!--
+      아이디가 있는지.
+
+      SELECT EXISTS (...): 안쪽 조회 결과가 한 줄이라도 있으면 1, 없으면 0.
+        COUNT(*)와 달리 첫 줄을 찾는 순간 멈춘다. login_id는 유니크라 차이는 작지만, "있는지만 본다"는 뜻이 SQL에 드러난다.
+      resultType="boolean": MyBatis가 1을 true, 0을 false로 바꿔 준다.
+      login_id에는 유니크 인덱스(uk_member_login_id)가 있어서 테이블 전체를 읽지 않고 바로 찾는다.
+    -->
+    <select id="existsByLoginId" resultType="boolean">
+        SELECT EXISTS (
+        SELECT 1
+        FROM member
+        WHERE login_id = #{loginId}
+        )
+    </select>
+
+</mapper>

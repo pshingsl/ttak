@@ -264,17 +264,14 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 | V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | 🔶 2026-11-30. `BATCH_*` 테이블 생성 확인 (Spring Batch 6 원본 `schema-mysql.sql` 사용). 실행 이력은 첫 Job을 만들 때 확인 |
 | V-05 | IntelliJ 2025.1에서 Gradle 프로젝트가 정상으로 불러와지는지 | 프로젝트 생성 | ✅ 2026-11-30. Gradle 9.9.3 불러오기, IntelliJ에서 실행 |
 | V-06 | Testcontainers로 `mysql:8.0.42`를 띄우는 테스트가 Windows Docker Desktop에서 도는지 | 프로젝트 생성 | ✅ 2026-12-01 (로컬). `mysql:8.0.42` 컨테이너, Flyway V1 적용, `contextLoads` 통과. 처음 실행은 `build/test-results`의 깨진 임시 파일 때문에 `EOFException`·`NoSuchFileException`으로 실패 → `gradlew --stop` 후 `build` 삭제하고 다시 실행해 해결. GitHub Actions(`.env` 없음)에서도 통과 ✅ 2026-12-01 |
-| V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | 🔶 spring-dotenv ✅ 2026-11-30 (`backend/.env`의 DB 값을 읽음). jjwt는 로그인 개발 때 |
-| V-08 | 카카오 로그인 스타터 이름과 설정 방식 | 로그인 기능 개발 | 🔶 스타터 이름 확인 (`spring-boot-starter-security-oauth2-client`, 2026-11-30). 설정 방식은 로그인 개발 때 |
+| V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | ✅ spring-dotenv 2026-11-30 (`backend/.env`의 DB 값을 읽음). jjwt 2026-12-07 (HS256 발급·검증, 우리 Clock으로 만료 확인. 서명 없는 토큰, 다른 키, 내용 조작, exp 없는 토큰 거부, #6 6-2) |
+| V-08 | 카카오 로그인 스타터 이름과 설정 방식 | 로그인 기능 개발 | 🔶 스타터 이름 확인 (`spring-boot-starter-security-oauth2-client`, 2026-11-30). 로그인 개발 때 확인할 것: 카카오 설정 방식, `STATELESS`와 함께 로그인이 성공하는지, 로그인 뒤 세션이 지워지는지 (ADR 0002) |
 | V-09 | MUI 9과 맞는 MUI X Data Grid 버전 | 프론트 생성 | ⬜ 미확인 |
 | V-10 | springdoc, WireMock, Apache POI의 Spring Boot 4.1 지원 | P2 추가 시 | ⬜ 미확인 |
 | V-11 | `mysql:8.0.42`, Caddy, Prometheus, Grafana 이미지가 ARM에서 도는지 | 배포 | ⬜ 미확인 |
 | V-12 | 카카오 리다이렉트 주소가 로컬과 DuckDNS 주소 모두에서 동작하는지 | 배포 | ⬜ 미확인 |
 
 V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스트 하나를 돌리면** 한 번에 확인된다. 프로젝트 뼈대를 만들 때 첫 작업으로 한다.
-✅ 2026-12-07 jjwt 0.12.5로 발급·검증 (HS256, 우리 Clock으로 만료 확인). 서명 없는 토큰(alg: none), 다른 키, 내용 조작, exp 없는 토큰 거부 확인 (#6 6-2). spring-dotenv는 이전에 확인
-
-🔶 스타터 이름 확인 (`spring-boot-starter-security-oauth2-client`, 2026-11-30). 로그인 개발 때 확인할 것: 카카오 설정 방식, `STATELESS`와 함께 로그인이 성공하는지, 로그인 뒤 세션이 지워지는지 (ADR 0002)
 ---
 
 ## 변경 이력
