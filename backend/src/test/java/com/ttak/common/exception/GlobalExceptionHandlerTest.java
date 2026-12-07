@@ -181,4 +181,19 @@ class GlobalExceptionHandlerTest {
                 Arguments.of("메시지 없음", null, null)
         );
     }
+
+    @GetMapping("/duplicate-login-id")
+    public void duplicateLoginId() {
+        throw new DuplicateKeyException(
+                "Duplicate entry 'testuser01' for key 'member.uk_member_login_id'");
+    }
+
+    @Test
+    @DisplayName("[18장] 매핑한 DB 제약(uk_member_login_id)은 정해진 코드(409 LOGIN_ID_DUPLICATED)로 바뀌고, 중복된 값은 응답에 없다")
+    void mappedConstraintUsesErrorCode() throws Exception {
+        mockMvc.perform(get("/test/duplicate-login-id"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("LOGIN_ID_DUPLICATED"))
+                .andExpect(content().string(not(containsString("testuser01"))));
+    }
 }
