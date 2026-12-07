@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- refresh_token 테이블 SQL (ERD refresh_token, S-06) -->
+<mapper namespace="com.ttak.auth.mapper.RefreshTokenMapper">
+
+    <!--
+      [resultMap: DB 컬럼 → 객체 필드 연결표] (conventions.md 7장)
+      map-underscore-to-camel-case 설정 덕분에 refresh_token_id → refreshTokenId는 자동으로 되지만,
+      어떤 컬럼을 어디에 넣는지 눈에 보이게 하려고 직접 적는다.
+      <id>는 기본 키라는 표시. MyBatis가 같은 행인지 구분할 때 쓴다.
+    -->
+    <resultMap id="refreshTokenMap" type="com.ttak.auth.domain.RefreshToken">
+        <id     property="refreshTokenId" column="refresh_token_id"/>
+        <result property="memberId"       column="member_id"/>
+        <result property="tokenHash"      column="token_hash"/>
+        <result property="familyId"       column="family_id"/>
+        <result property="expiresAt"      column="expires_at"/>
+        <result property="replacedAt"     column="replaced_at"/>
+        <result property="revokedAt"      column="revoked_at"/>
+        <result property="createdAt"      column="created_at"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="refreshTokenId">
+        INSERT INTO refresh_token (member_id, token_hash, family_id, expires_at, created_at)
+        VALUES (#{memberId}, #{tokenHash}, #{familyId}, #{expiresAt}, #{createdAt})
+    </insert>
+
+    <!-- token_hash에는 유니크 인덱스(uk_refresh_token_hash)가 있어서 바로 찾는다. SELECT *는 쓰지 않는다. -->
+    <select id="findByTokenHash" resultMap="refreshTokenMap">
+        SELECT refresh_token_id, member_id, token_hash, family_id,
+        expires_at, replaced_at, revoked_at, created_at
+        FROM refresh_token
+        WHERE token_hash = #{tokenHash}
+    </select>
+
+    <!--
+      [조건부 UPDATE] 같은 토큰으로 재발급 요청 두 개가 동시에 오면?
+      둘 다 위 SELECT에서 "정상"을 볼 수 있다. 그래서 UPDATE에 "아직 정상일 때만" 조건을 건다.
+      먼저 실행된 쪽은 1행이 바뀌고, 나중 쪽은 이미 replaced_at이 채워져 있어 0행이 바뀐다.
+      서비스는 0이면 "방금 다른 요청이 교체했다"로 보고 401을 돌려준다. 이렇게 DB가 한쪽만 성공시킨다.
+    -->
+    <update id="markReplaced">
+        UPDATE refresh_token
+        SET replaced_at = #{now}
+        WHERE refresh_token_id = #{refreshTokenId}
+        AND replaced_at IS NULL
+        AND revoked_at IS NULL
+    </update>
+
+    <!-- family_id 인덱스(idx_refresh_token_family_id)로 같은 묶음을 찾는다. 이미 무효인 토큰의 시각은 덮어쓰지 않는다. -->
+    <update id="revokeFamily">
+        UPDATE refresh_token
+        SET revoked_at = #{now}
+        WHERE family_id = #{familyId}
+        AND revoked_at IS NULL
+    </update>
+
+</mapper>

@@ -158,7 +158,7 @@ erDiagram
 | refresh_token_id | BIGINT | PK | |
 | member_id | BIGINT | FK | |
 | token_hash | VARCHAR(64) | UNIQUE | 토큰 원문이 아니라 해시를 저장. DB가 유출돼도 토큰을 쓸 수 없게 |
-| expires_at | DATETIME | NOT NULL | 발급 후 14일 (NFR-SEC-02) |
+| expires_at | DATETIME | NOT NULL | 만료 시각. 발급 후 14일 (NFR-SEC-02). 재발급한 새 토큰도 그때부터 14일이라, 2주 안에 한 번이라도 쓰면 로그인이 계속 유지됨 |
 | revoked_at | DATETIME | NULL | 로그아웃 시 기록 (FR-AUTH-03), 재사용 탐지로 묶음을 무효화할 때도 기록 |
 | family_id | VARCHAR(36) | NOT NULL | **로그인 묶음 ID.** 로그인할 때마다 새 UUID, 재발급한 토큰은 같은 값을 물려받음 (S-06) |
 | replaced_at | DATETIME | NULL | 재발급으로 새 토큰에 자리를 넘긴 시각 (S-06) |

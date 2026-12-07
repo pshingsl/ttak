@@ -55,4 +55,9 @@ public class TestClock extends Clock {
     public Instant instant() {
         return instant;
     }
+
+    /** 시계를 다른 시각으로 다시 맞춘다. 여러 테스트가 같은 TestClock 빈을 쓸 때, 테스트마다 시작 시각을 맞추는 용도. */
+    public void reset(String seoulDateTime) {
+        instant = LocalDateTime.parse(seoulDateTime).atZone(ClockConfig.SEOUL).toInstant();
+    }
 }
