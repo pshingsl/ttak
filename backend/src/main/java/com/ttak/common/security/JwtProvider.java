@@ -152,4 +152,8 @@ public class JwtProvider {
             return Optional.empty();
         }
     }
+    /** 로그인·재발급 응답의 expiresIn(초)에 쓴다 (api.md 4.1). */
+    public Duration accessTokenTtl() {
+        return accessTokenTtl;
+    }
 }

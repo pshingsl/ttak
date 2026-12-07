@@ -92,4 +92,9 @@ public class Member {
         }
         return value;
     }
+
+    /** 정상 회원인지. 탈퇴한 회원은 로그인·재발급할 수 없다 (API 4.1, 4.2). */
+    public boolean isActive() {
+        return status == MemberStatus.ACTIVE;
+    }
 }

@@ -72,6 +72,10 @@ public class RefreshTokenService {
      * 4번은 "묶음 무효화(UPDATE)"를 한 다음 401(BusinessException)을 던진다.
      * 그대로 두면 예외 때문에 무효화가 롤백되어, 도난을 탐지해 놓고 아무것도 막지 못한다.
      * 그래서 BusinessException일 때는 롤백하지 않게 한다. DB 오류 같은 다른 예외는 여전히 롤백된다.
+     *
+     * [알고 받아들이는 점] 서버가 교체한 뒤 응답(새 쿠키)이 네트워크에서 사라지면, 클라이언트는 옛 토큰을 계속 갖고 있다.
+     * 10초가 지나 그 토큰으로 다시 오면 도난으로 판단해 로그아웃된다. 드물게 다시 로그인하는 대가로 받아들인다.
+     * 모바일 앱처럼 연결이 자주 끊기는 환경이면 reuse-grace를 늘리는 걸 검토한다
      */
     @Transactional(noRollbackFor = BusinessException.class)
     public RotatedRefreshToken rotate(String rawToken) {
