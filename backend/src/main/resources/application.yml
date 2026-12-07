@@ -63,3 +63,4 @@ ttak:
   refresh-token:
     ttl: 14d                     # 유효 기간
     reuse-grace: 10s             # 교체된 토큰이 다시 와도 이 시간 안이면 도난으로 보지 않음 (여러 탭)
+    cookie-secure: false         # 로컬은 http라서. Secure 쿠키는 일부 브라우저가 http에서 저장하지 않음

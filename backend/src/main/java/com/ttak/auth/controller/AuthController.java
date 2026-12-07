@@ -1,22 +1,17 @@
 package com.ttak.auth.controller;
 
-import com.ttak.auth.dto.LoginIdExistsResponse;
-import com.ttak.auth.dto.SignupRequest;
-import com.ttak.auth.dto.SignupResponse;
+import com.ttak.auth.dto.*;
+import com.ttak.auth.service.AuthService;
+import com.ttak.auth.service.IssuedTokens;
 import com.ttak.auth.service.SignupService;
 import com.ttak.auth.validation.LoginId;
 import com.ttak.common.response.ApiResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 /**
  * 인증 API (api.md 3.1). 이번 묶음은 회원가입과 아이디 중복 확인. 로그인·재발급·로그아웃은 6-4, 6-5에서 추가한다.
@@ -31,6 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final SignupService signupService;
+    private final AuthService authService;
+    private final RefreshTokenCookies refreshTokenCookies;
+
 
     /**
      * 회원가입 (api.md 4.1-1). 성공하면 201 Created.
@@ -60,5 +58,41 @@ public class AuthController {
     @GetMapping("/login-ids/{loginId}/exists")
     public ApiResponse<LoginIdExistsResponse> exists(@PathVariable @LoginId String loginId) {
         return ApiResponse.ok(new LoginIdExistsResponse(signupService.isLoginIdTaken(loginId)));
+    }
+
+    /** ★ 아이디·비밀번호 로그인 (api.md 4.1). Access Token은 본문으로, Refresh Token은 쿠키로. */
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponse<TokenResponse>> login(@Valid @RequestBody LoginRequest request) {
+        return withRefreshCookie(authService.login(request));
+    }
+
+    /**
+     * ★ Access Token 재발급 (api.md 4.2). 요청 본문 없이 쿠키만 받는다.
+     *
+     * @CookieValue: 요청의 쿠키 중 이름이 refresh_token인 값을 꺼낸다.
+     * required = false: 쿠키가 없어도 Spring이 400을 내지 않고 null을 넘긴다.
+     *   서비스가 null을 보고 401 REFRESH_TOKEN_INVALID로 답한다 (api.md 4.2: "쿠키가 없거나...").
+     */
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<TokenResponse>> refresh(
+            @CookieValue(name = RefreshTokenCookies.NAME, required = false) String refreshToken) {
+        return withRefreshCookie(authService.refresh(refreshToken));
+    }
+
+    /** ★ 로그아웃 (api.md 3.1, FR-AUTH-03). 토큰을 무효화하고 브라우저의 쿠키도 지운다. */
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            @CookieValue(name = RefreshTokenCookies.NAME, required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.clear().toString())
+                .body(ApiResponse.ok());
+    }
+
+    /** 로그인·재발급 공통: 본문은 TokenResponse, Set-Cookie 헤더는 새 Refresh Token */
+    private ResponseEntity<ApiResponse<TokenResponse>> withRefreshCookie(IssuedTokens tokens) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.create(tokens.refreshToken()).toString())
+                .body(ApiResponse.ok(tokens.body()));
     }
 }

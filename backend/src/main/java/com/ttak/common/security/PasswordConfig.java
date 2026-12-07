@@ -31,6 +31,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  *
  * 다른 선택지: PasswordEncoderFactories.createDelegatingPasswordEncoder()는 해시 앞에 "{bcrypt}"를 붙여서
  * 나중에 다른 방식으로 바꾸기 쉽게 해 준다. 지금은 방식을 바꿀 계획이 없고 요구사항이 BCrypt라서 단순한 쪽을 썼다.
+ *
+ * 느린 정도(10)를 바꾸면, 기존 회원 해시는 예전 값 그대로라 AuthService의 가짜 해시와 비교 시간이 달라진다
+ * (없는 아이디가 드러남). 바꿀 때는 그 문제를 함께 처리한다.
  */
 @Configuration
 public class PasswordConfig {

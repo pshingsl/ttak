@@ -3,6 +3,8 @@ package com.ttak.member.mapper;
 import com.ttak.member.domain.Member;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * member 테이블 SQL. SQL 자체는 resources/mapper/member/MemberMapper.xml에 있다 (conventions.md 7장).
@@ -28,4 +30,16 @@ public interface MemberMapper {
      * @Param: XML에서 #{loginId}로 부를 이름. 파라미터가 하나면 없어도 되지만, 이름이 분명해서 붙인다.
      */
     boolean existsByLoginId(@Param("loginId") String loginId);
+
+    /**
+     * 아이디로 회원을 찾는다. 로그인에서 쓴다. 대소문자는 구분하지 않는다 (테이블 COLLATE).
+     * Optional: 없으면 Optional.empty(). null을 돌려주지 않아서 "없는 경우"를 잊고 지나칠 수 없다.
+     */
+    Optional<Member> findByLoginId(@Param("loginId") String loginId);
+
+    /** ID로 회원을 찾는다. 재발급에서 회원 상태를 확인할 때 쓴다. */
+    Optional<Member> findById(@Param("memberId") long memberId);
+
+    /** 마지막 로그인 시각을 기록한다. 바뀐 시각이라 updated_at도 함께 바꾼다. */
+    void updateLastLoginAt(@Param("memberId") long memberId, @Param("now") LocalDateTime now);
 }

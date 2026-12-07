@@ -31,7 +31,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
 | 대상 | URL 시작 | 필요한 권한 |
 |---|---|---|
 | 공개 (로그인 불필요) | 따로 구분하지 않음. 아래 "공개 API" 참고 | 없음 |
-| 인증 | `/api/auth` | 아래 "공개 API"에 있는 것은 없음. 로그아웃은 로그인한 회원·관리자 |
+| 인증 | `/api/auth` | 없음. 모두 아래 "공개 API"에 있음 (로그아웃은 Access Token이 아니라 쿠키로 처리) |
 | 회원 (구매자) | `/api` | 로그인한 회원 |
 | 판매자 | `/api/seller` | 승인된 판매자 |
 | 관리자 | `/api/admin` | 관리자 |
@@ -169,6 +169,7 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 
 > **배포 구조 확인 필요**: 프론트(Vercel)와 백엔드(Oracle Cloud)의 도메인이 다르면, 브라우저에 따라 Refresh Token 쿠키가 막힐 수 있습니다.
 > Vercel에서 `/api/*` 요청을 백엔드로 전달(rewrite)해 같은 도메인처럼 쓰는 방법을 우선 검토하고, 걷는 뼈대 단계에서 확인한 뒤 ADR로 정합니다.
+> **6-5 이후 필수**: Refresh Token 쿠키가 `SameSite=Lax`라서, 프론트와 백엔드가 다른 사이트면 재발급 요청에 쿠키가 붙지 않아 **모든 재발급이 401**이 됩니다. S-07은 두 선택지 모두 같은 사이트가 되는 방식이라 괜찮지만, 다른 도메인에 따로 배포하는 방식은 고르면 안 됩니다.
 
 ### 2.2 아이디·비밀번호 로그인
 
@@ -370,12 +371,17 @@ POST /api/admin/batch-jobs/settlementFirstConfirmJob/runs
 Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=1209600
 ```
 
+- `member.isSeller`는 #7에서 판매자 테이블을 만들 때 추가합니다. 그 전까지 응답에는 `memberId`, `nickname`만 있습니다.
+- 쿠키의 `Secure`는 배포 서버에서만 붙습니다. 로컬은 http라 `application-local.yml`에서 끕니다 (`ttak.refresh-token.cookie-secure`).
+
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
 | `INVALID_CREDENTIALS` | 401 | 아이디가 없거나 비밀번호가 틀림 (어느 쪽인지 알려주지 않음) |
 | `MEMBER_WITHDRAWN` | 401 | 탈퇴한 회원 |
 | `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 같은 아이디·같은 IP에서 5번 연속 실패 → 15분간 막힘 (S-02) |
 | `TOO_MANY_REQUESTS` | 429 | 같은 IP에서 인증 API를 1분에 20번 넘게 호출 (S-02) |
+
+**아이디가 드러나지 않게**: 없는 아이디도 가짜 해시로 비밀번호 비교를 해서, 응답 내용뿐 아니라 **응답 시간**도 같게 합니다. 탈퇴 사실(`MEMBER_WITHDRAWN`)은 비밀번호가 맞을 때만 알려줍니다.
 
 **로그인 시도 제한** (S-02, 회원·관리자 로그인 모두)
 - **아이디 + IP 조합**으로 실패를 셉니다. 아이디만으로 세면, 비밀번호가 공개된 데모 계정을 누구나 5번 틀려서 잠글 수 있기 때문입니다.

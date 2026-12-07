@@ -34,7 +34,8 @@ public class SecurityConfig {
             "/api/auth/login",
             "/api/auth/refresh",
             "/api/auth/admin/login",
-            "/api/auth/signup"
+            "/api/auth/signup",
+            "/api/auth/logout"
     };
 
     @Bean
@@ -59,7 +60,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/**").hasRole("MEMBER")
                         .anyRequest().denyAll())
                 .exceptionHandling(exceptions -> exceptions
