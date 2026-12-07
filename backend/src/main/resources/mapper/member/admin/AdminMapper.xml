@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- admin 테이블 SQL (ERD admin) -->
+<mapper namespace="com.ttak.admin.mapper.AdminMapper">
+
+    <resultMap id="adminMap" type="com.ttak.admin.domain.Admin">
+        <id     property="adminId"      column="admin_id"/>
+        <result property="loginId"      column="login_id"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="name"         column="name"/>
+        <result property="createdAt"    column="created_at"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="adminId">
+        INSERT INTO admin (login_id, password_hash, name, created_at)
+        VALUES (#{loginId}, #{passwordHash}, #{name}, #{createdAt})
+    </insert>
+
+    <!-- login_id 유니크 인덱스(uk_admin_login_id)로 바로 찾는다 -->
+    <select id="findByLoginId" resultMap="adminMap">
+        SELECT admin_id, login_id, password_hash, name, created_at
+        FROM admin
+        WHERE login_id = #{loginId}
+    </select>
+
+</mapper>

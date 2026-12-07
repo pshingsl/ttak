@@ -6,16 +6,16 @@ import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.security.AuthUser;
 import com.ttak.common.security.JwtProvider;
+import com.ttak.common.security.PasswordVerifier;
 import com.ttak.common.security.UserType;
 import com.ttak.member.domain.Member;
 import com.ttak.member.mapper.MemberMapper;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import java.nio.charset.StandardCharsets;
+
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 아이디 로그인, 재발급, 로그아웃 (FR-AUTH-02, 03, 06, api.md 4.1, 4.2).
@@ -28,76 +28,56 @@ import java.util.UUID;
  *
  * 받아들이는 점: 마지막 로그인 시각 기록과 Refresh Token 발급이 한 트랜잭션이 아니라서,
  * 둘 사이에 서버가 죽으면 시각만 기록되고 토큰은 없을 수 있다. 시각은 참고용이라 받아들인다.
+ *
+ * [비밀번호 비교는 PasswordVerifier가 한다] (6-5c)
+ * "없는 아이디도 가짜 해시로 비교(시간 차이 공격 방지)"와 "72바이트 초과는 비교 안 함"은
+ * 관리자 로그인(AdminAuthService)도 똑같이 지켜야 해서 한 곳으로 꺼냈다. 자세한 이유는 PasswordVerifier 주석.
+ * 그래서 이 클래스는 가짜 해시를 만들 필요가 없어졌고, 생성자도 @RequiredArgsConstructor로 돌아왔다.
  */
 @Service
+@RequiredArgsConstructor
 public class AuthService {
 
-    /** BCrypt는 비밀번호의 앞 72바이트만 쓴다 (PasswordConfig 주석). */
-    private static final int BCRYPT_MAX_BYTES = 72;
-
     private final MemberMapper memberMapper;
-    private final PasswordEncoder passwordEncoder;
+    private final PasswordVerifier passwordVerifier;
     private final RefreshTokenService refreshTokenService;
     private final JwtProvider jwtProvider;
     private final Clock clock;
     private final LoginAttemptLimiter loginAttemptLimiter;
 
     /**
-     * 없는 아이디로 로그인할 때 비교에 쓰는 가짜 해시. 서버가 켜질 때 한 번 만든다.
-     *
-     * [왜 필요한가: 시간 차이 공격]
-     * 없는 아이디면 바로 401, 있는 아이디면 BCrypt 비교(0.1초) 후 401이라면,
-     * 응답 시간만 재도 "이 아이디는 있다"를 알 수 있다. 응답 메시지를 똑같이 맞춘 의미가 사라진다.
-     * 그래서 없는 아이디도 이 가짜 해시로 똑같이 BCrypt 비교를 해서 걸리는 시간을 맞춘다.
-     * 무작위 값으로 만들어서, 어떤 비밀번호를 넣어도 맞지 않는다.
-     */
-    private final String dummyHash;
-
-    // 가짜 해시를 만드는 코드가 있어서 @RequiredArgsConstructor 대신 생성자를 직접 쓴다.
-    public AuthService(MemberMapper memberMapper, PasswordEncoder passwordEncoder,
-                       RefreshTokenService refreshTokenService, JwtProvider jwtProvider, Clock clock,
-                       LoginAttemptLimiter loginAttemptLimiter) {
-        this.memberMapper = memberMapper;
-        this.passwordEncoder = passwordEncoder;
-        this.refreshTokenService = refreshTokenService;
-        this.jwtProvider = jwtProvider;
-        this.clock = clock;
-        this.loginAttemptLimiter = loginAttemptLimiter;
-        this.dummyHash = passwordEncoder.encode("dummy-" + UUID.randomUUID());
-    }
-
-    /**
      * 아이디·비밀번호 로그인 (api.md 4.1).
      *
      * 순서가 중요하다.
-     *   1. 비밀번호 비교 → 틀리면 INVALID_CREDENTIALS (없는 아이디와 같은 응답, 같은 시간)
-     *   2. 탈퇴 확인     → MEMBER_WITHDRAWN
-     * 탈퇴 확인을 먼저 하면, 비밀번호를 모르는 사람에게도 "이 아이디는 있었는데 탈퇴했다"가 드러난다.
-     * 비밀번호를 맞힌 사람(= 본인)에게만 탈퇴 사실을 알려준다.
+     *   1. 잠금 확인        → 잠겼으면 TOO_MANY_LOGIN_ATTEMPTS (DB·BCrypt 전에. 잠긴 사람 요청에 0.1초를 쓰지 않음)
+     *   2. 비밀번호 비교    → 틀리면 실패 +1, INVALID_CREDENTIALS (없는 아이디도 같은 응답, 같은 시간: PasswordVerifier)
+     *   3. 실패 기록 지움   → 비밀번호를 맞혔으니 (탈퇴 회원이어도 본인이 맞힌 것)
+     *   4. 탈퇴 확인        → MEMBER_WITHDRAWN
+     *
+     * 탈퇴 확인(4)을 비밀번호 비교(2)보다 먼저 하면, 비밀번호를 모르는 사람에게도
+     * "이 아이디는 있었는데 탈퇴했다"가 드러난다. 비밀번호를 맞힌 사람(= 본인)에게만 탈퇴 사실을 알려준다.
+     *
+     * @param clientIp 요청한 사람의 IP. 컨트롤러가 request.getRemoteAddr()로 넘긴다 (server.forward-headers-strategy)
      */
     public IssuedTokens login(LoginRequest request, String clientIp) {
         loginAttemptLimiter.checkNotLocked(request.loginId(), clientIp);
 
-        // 72바이트를 넘으면 BCrypt가 비교하지 못하거나(버전에 따라 예외) 뒤를 무시한다.
-        // 가입 규칙상 그런 비밀번호는 있을 수 없으니, 비교하지 않고 바로 실패로 답한다.
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-            throw invalidCredentials();
-        }
-
         Optional<Member> found = memberMapper.findByLoginId(request.loginId());
 
-        // 아이디가 없어도 가짜 해시로 비교한다 (위 dummyHash 주석). 비교를 "건너뛰지" 않는 게 핵심이다.
-        String hashToCompare = found.map(Member::getPasswordHash).orElse(dummyHash);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), hashToCompare);
+        // 아이디가 없으면 null을 넘긴다. PasswordVerifier가 null이면 가짜 해시로 똑같이 비교해서 시간을 맞춘다.
+        String storedHash = found.map(Member::getPasswordHash).orElse(null);
 
-        if (found.isEmpty() || !passwordMatches) {
+        if (!passwordVerifier.matches(request.password(), storedHash)) {
+            // 없는 아이디도 실패로 센다. 세지 않으면 "없는 아이디는 잠기지 않는다"로 아이디 유무가 드러난다.
             loginAttemptLimiter.recordFailure(request.loginId(), clientIp);
             throw invalidCredentials();
         }
 
         loginAttemptLimiter.recordSuccess(request.loginId(), clientIp);
 
-        Member member = found.get();
+        // matches가 true면 storedHash가 있었다는 뜻이라 found는 반드시 있다.
+        // orElseThrow(): 만약 없다면(있을 수 없는 일) 조용히 넘어가지 않고 바로 터지게 한다.
+        Member member = found.orElseThrow();
         if (!member.isActive()) {
             throw new BusinessException(ErrorCode.MEMBER_WITHDRAWN, "memberId=" + member.getMemberId());
         }
@@ -113,6 +93,7 @@ public class AuthService {
      * (6-4 검토: 확인하지 않으면 탈퇴한 회원이 30분마다 재발급받아 계속 로그인 상태로 남는다)
      */
     public IssuedTokens refresh(String rawRefreshToken) {
+        // 쿠키가 없으면 컨트롤러가 null을 넘긴다 (@CookieValue required = false)
         if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
             throw new BusinessException(ErrorCode.REFRESH_TOKEN_INVALID);
         }
@@ -142,6 +123,7 @@ public class AuthService {
         }
     }
 
+    /** 로그인·재발급 공통: Access Token을 만들고, 응답 본문과 Refresh Token 원문을 묶는다 */
     private IssuedTokens issueTokens(Member member, String rawRefreshToken) {
         String accessToken = jwtProvider.createAccessToken(new AuthUser(member.getMemberId(), UserType.MEMBER));
         TokenResponse body = new TokenResponse(

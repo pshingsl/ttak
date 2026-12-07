@@ -1,6 +1,7 @@
 package com.ttak.auth.controller;
 
 import com.ttak.auth.dto.*;
+import com.ttak.auth.service.AdminAuthService;
 import com.ttak.auth.service.AuthService;
 import com.ttak.auth.service.IssuedTokens;
 import com.ttak.auth.service.SignupService;
@@ -29,6 +30,7 @@ public class AuthController {
     private final SignupService signupService;
     private final AuthService authService;
     private final RefreshTokenCookies refreshTokenCookies;
+    private final AdminAuthService adminAuthService;
 
 
     /**
@@ -96,5 +98,15 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, refreshTokenCookies.create(tokens.refreshToken()).toString())
                 .body(ApiResponse.ok(tokens.body()));
+    }
+
+    /**
+     * 관리자 로그인 (api.md 3.1, FR-AUTH-04). 회원 로그인과 요청 형식이 같아서 LoginRequest를 같이 쓴다.
+     * Refresh Token 쿠키를 보내지 않는다 (관리자는 30분마다 다시 로그인).
+     */
+    @PostMapping("/admin/login")
+    public ApiResponse<AdminTokenResponse> adminLogin(@Valid @RequestBody LoginRequest request,
+                                                      HttpServletRequest httpRequest) {
+        return ApiResponse.ok(adminAuthService.login(request, httpRequest.getRemoteAddr()));
     }
 }
