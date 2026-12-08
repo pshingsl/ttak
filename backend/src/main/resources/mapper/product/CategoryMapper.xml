@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- category 테이블 SQL (ERD category) -->
+<mapper namespace="com.ttak.product.mapper.CategoryMapper">
+
+    <select id="existsById" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM category WHERE category_id = #{categoryId})
+    </select>
+
+</mapper>

@@ -6,17 +6,17 @@
 
     <!-- active_business_number(생성 컬럼)는 읽지 않는다. DB가 유니크 검사에만 쓰는 값이다 -->
     <resultMap id="sellerMap" type="com.ttak.seller.domain.Seller">
-        <id     property="sellerId"       column="seller_id"/>
-        <result property="memberId"       column="member_id"/>
+        <id property="sellerId" column="seller_id"/>
+        <result property="memberId" column="member_id"/>
         <result property="businessNumber" column="business_number"/>
-        <result property="businessName"   column="business_name"/>
-        <result property="status"         column="status"/>
-        <result property="approvedAt"     column="approved_at"/>
-        <result property="rejectReason"   column="reject_reason"/>
-        <result property="reviewedBy"     column="reviewed_by"/>
-        <result property="reviewedAt"     column="reviewed_at"/>
-        <result property="createdAt"      column="created_at"/>
-        <result property="updatedAt"      column="updated_at"/>
+        <result property="businessName" column="business_name"/>
+        <result property="status" column="status"/>
+        <result property="approvedAt" column="approved_at"/>
+        <result property="rejectReason" column="reject_reason"/>
+        <result property="reviewedBy" column="reviewed_by"/>
+        <result property="reviewedAt" column="reviewed_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
     </resultMap>
 
     <sql id="sellerColumns">
@@ -32,7 +32,8 @@
 
     <!-- member_id 유니크 인덱스(uk_seller_member)로 바로 찾는다 -->
     <select id="findByMemberId" resultMap="sellerMap">
-        SELECT <include refid="sellerColumns"/>
+        SELECT
+        <include refid="sellerColumns"/>
         FROM seller
         WHERE member_id = #{memberId}
     </select>
@@ -47,11 +48,11 @@
     -->
     <update id="reapply">
         UPDATE seller
-        SET status          = 'PENDING',
+        SET status = 'PENDING',
         business_number = #{businessNumber},
-        business_name   = #{businessName},
-        reject_reason   = NULL,
-        updated_at      = #{now}
+        business_name = #{businessName},
+        reject_reason = NULL,
+        updated_at = #{now}
         WHERE seller_id = #{sellerId}
         AND status = 'REJECTED'
     </update>
@@ -64,11 +65,11 @@
 -->
     <update id="approve">
         UPDATE seller
-        SET status      = 'APPROVED',
+        SET status = 'APPROVED',
         approved_at = #{now},
         reviewed_by = #{adminId},
         reviewed_at = #{now},
-        updated_at  = #{now}
+        updated_at = #{now}
         WHERE seller_id = #{sellerId}
         AND status = 'PENDING'
     </update>
@@ -76,11 +77,11 @@
     <!-- 반려 (T-72). 사유는 신청자 화면에 보인다 (GET /api/seller-applications/me). ck_seller_reject_reason이 빈 사유를 막는다 -->
     <update id="reject">
         UPDATE seller
-        SET status        = 'REJECTED',
+        SET status = 'REJECTED',
         reject_reason = #{reason},
-        reviewed_by   = #{adminId},
-        reviewed_at   = #{now},
-        updated_at    = #{now}
+        reviewed_by = #{adminId},
+        reviewed_at = #{now},
+        updated_at = #{now}
         WHERE seller_id = #{sellerId}
         AND status = 'PENDING'
     </update>
@@ -99,16 +100,16 @@
     -->
     <resultMap id="applicationItemMap" type="com.ttak.seller.dto.AdminSellerApplicationItem">
         <constructor>
-            <arg column="seller_id"             javaType="_long"/>
-            <arg column="member_id"             javaType="_long"/>
-            <arg column="status"                javaType="string"/>
-            <arg column="business_number"       javaType="string"/>
-            <arg column="business_name"         javaType="string"/>
-            <arg column="bank_code"             javaType="string"/>
+            <arg column="seller_id" javaType="_long"/>
+            <arg column="member_id" javaType="_long"/>
+            <arg column="status" javaType="string"/>
+            <arg column="business_number" javaType="string"/>
+            <arg column="business_name" javaType="string"/>
+            <arg column="bank_code" javaType="string"/>
             <arg column="account_number_masked" javaType="string"/>
-            <arg column="account_holder"        javaType="string"/>
-            <arg column="reject_reason"         javaType="string"/>
-            <arg column="updated_at"            javaType="java.time.LocalDateTime"/>
+            <arg column="account_holder" javaType="string"/>
+            <arg column="reject_reason" javaType="string"/>
+            <arg column="updated_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
@@ -128,9 +129,18 @@
     </select>
 
     <select id="findById" resultMap="sellerMap">
-        SELECT <include refid="sellerColumns"/>
+        SELECT
+        <include refid="sellerColumns"/>
         FROM seller
         WHERE seller_id = #{sellerId}
+    </select>
+
+    <!-- 카카오 회원은 login_id가 NULL이라 빈 결과처럼 보인다. 서비스는 "데모 아님"으로 처리한다 -->
+    <select id="findLoginIdBySellerId" resultType="string">
+        SELECT m.login_id
+        FROM seller s
+        JOIN member m ON m.member_id = s.member_id
+        WHERE s.seller_id = #{sellerId}
     </select>
 
 </mapper>

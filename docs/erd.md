@@ -18,6 +18,7 @@
 | 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1) |
 | 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
 | 1.1 | 2026-12-08 | `category` 기본 데이터, `product` 상태·이름·삭제 시각 CHECK, `product_image` 형식·연결 상태 CHECK, 대표 한 장 유니크, **(상품, 판매자) 복합 외래 키** (#8 8-1). `fee_rate`는 초기 요율과 `created_by` 문제를 정한 뒤 따로 |
+| 1.2 | 2026-12-08 | `fee_rate.created_by` NULL 허용(초기 요율), `ck_fee_rate_created_by` 결정 (적용은 V6) (#8 8-1 약점 1) |
 
 ---
 
@@ -315,7 +316,7 @@ erDiagram
 | valid_from | DATETIME | NOT NULL | 적용 시작 (포함). 등록 시점보다 이후만 가능 |
 | status | VARCHAR(30) | NOT NULL | `ACTIVE`, `CANCELED` |
 | created_by | BIGINT | FK → admin | |
-| created_at | DATETIME | NOT NULL | |
+| created_by | BIGINT | FK → admin, **NULL** | 등록한 관리자. **NULL = 마이그레이션이 넣은 초기 요율** (POL-03 처음 값). 2026-12-08 결정 (가), V6에서 적용 ||
 | canceled_by | BIGINT | FK → admin, NULL | |
 | canceled_at | DATETIME | NULL | |
 | active_valid_from | DATETIME | 생성 컬럼 | `ACTIVE`일 때만 `valid_from`, 아니면 `NULL` |
@@ -328,7 +329,7 @@ erDiagram
 
 **제약**
 
-- `CHECK (rate_bps BETWEEN 1 AND 3000)` — 0.01% 이상 30% 이하 (POL-03, E-01)
+- `CHECK (created_by IS NOT NULL OR valid_from < '2026-12-01')` — 관리자 없는 요율은 서비스 시작 전 초기 요율뿐. 앱이 등록하는 요율은 항상 미래 시작이라 반드시 관리자가 있음 (8-1 약점 1 결정)
 
 ```sql
 active_valid_from DATETIME GENERATED ALWAYS AS (

@@ -670,10 +670,11 @@ dump*.sql
 |---|---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | DB 접속 | |
 | `JWT_SECRET` | 토큰 서명 | |
-| `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD` | 첫 관리자 계정 (FR-AUTH-04) | 아래 "관리자 계정" 참고. **비어 있으면 만들지 않고 넘어감** (기본값 없음 규칙의 유일한 예외) |
+| `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD` | 첫 관리자 계정 (FR-AUTH-04) | 아래 "관리자 계정" 참고. **비어 있으면 만들지 않고 넘어감** (기본값 없음 규칙의 예외) |
 | `ACCOUNT_ENCRYPTION_KEY_V1` | 계좌번호 암호화 키 1번 (POL-37). 32바이트를 Base64로 | **잃어버리면 그 키로 잠근 계좌번호를 복구할 수 없음.** 서버 밖에도 따로 보관. 키를 바꾸면 `_V2`를 추가하고 `_V1`은 지우지 않음 |
+| `IMAGE_STORAGE_DIR` | 상품 이미지 저장 폴더 (8-2) | **비밀이 아니라 기본값(`./data/images`)이 있음.** 배포 서버는 Docker 볼륨 경로. **백업 대상** (#13) |
 | `TOSS_SECRET_KEY` | 결제 승인, 취소 | |
-| `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 로그인 | 리다이렉트 주소는 로컬과 서버가 다름 |
+| `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 로그인 (P2) | 리다이렉트 주소는 로컬과 서버가 다름 |
 | `MOCK_BANK_URL` | 모의 은행 주소 | |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana 관리자 | Docker Compose에서 사용 |
 
@@ -706,8 +707,6 @@ dump*.sql
 다시 재시작했을 때 "관리자 계정이 이미 있고 비밀번호도 같아 그대로 둡니다"가 나오면 정상입니다.
 
 **아이디(`ADMIN_LOGIN_ID`)는 바꾸지 않습니다.** 바꾸면 관리자가 하나 더 생기고, 예전 계정은 예전 비밀번호로 계속 로그인할 수 있습니다 (#7 7-4 약점 1).
-`.env`만 고치고 재시작하면 **바뀌지 않습니다** (1번 규칙). 로그에 "관리자 계정이 이미 있어 그대로 둡니다"가 보이면 아직 예전 비밀번호입니다.
-#7에서 관리자를 가리키는 외래 키(작업 기록 등)가 생기면 행을 지울 수 없으므로, 그때 변경 방법을 다시 정합니다.
 
 다른 방법을 쓰지 않은 이유
 - 마이그레이션에 해시를 넣기: 공개 저장소의 해시는 누구나 내려받아 시간 제한 없이 맞혀 볼 수 있음 (로그인 시도 제한이 소용없음)
@@ -718,6 +717,10 @@ dump*.sql
 
 정산 주기, 자동 구매 확정 일수, 지급 최대 시도 횟수, 외부 API 제한 시간처럼 정책에 나오는 숫자는 코드에 직접 쓰지 않습니다.
 `@ConfigurationProperties` 클래스로 묶고, 값은 설정 파일에 둡니다. (정책 문서의 설정값 목록과 이름을 맞춤)
+
+- 데모 계정 아이디(`ttak.demo.login-ids`)와 데모 판매자 상품 상한(`ttak.demo.max-products`)도 설정 파일에 둡니다 (S-10, #8 8-3).
+  아이디는 README에 공개하는 값이라 비밀이 아니어서 환경변수가 아니라 yml에 둡니다. 실서비스로 바뀌면 목록을 비웁니다.
+- 예외: 카테고리와 초기 수수료율은 정책 숫자이지만 **마이그레이션 파일에** 둡니다 (18장 "기준 데이터").
 
 이유: 정책이 바뀌었을 때 고칠 곳이 한 군데여야 합니다. 테스트에서 값을 바꿔 경계 상황을 만들기도 쉽습니다.
 
@@ -737,10 +740,11 @@ spring:
   profiles:
     default: local
 
-  # DB 접속 정보(url, username, password)는 여기 두지 않고 프로필 파일(local, prod)에 둠.
-  # 공통 파일에 ${DB_URL}을 두면 .env가 없는 GitHub Actions에서 테스트가 시작조차 못 함.
-  # 테스트는 Testcontainers(@ServiceConnection)가 DB를 연결함
+  # DB 접속 정보는 환경변수로만 받고 기본값은 넣지 않음
   datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     hikari:
       maximum-pool-size: 10
 
@@ -758,35 +762,34 @@ spring:
   jackson:
     time-zone: Asia/Seoul
 
-  # 카카오 로그인: 키는 환경변수, 공개된 주소만 직접 씀
-  security:
-    oauth2:
-      client:
-        registration:
-          kakao:
-            client-id: ${KAKAO_CLIENT_ID}
-            client-secret: ${KAKAO_CLIENT_SECRET}
-            redirect-uri: ${KAKAO_REDIRECT_URI}
-            authorization-grant-type: authorization_code
-            client-authentication-method: client_secret_post
-            scope: profile_nickname
-        provider:
-          kakao:
-            authorization-uri: https://kauth.kakao.com/oauth/authorize
-            token-uri: https://kauth.kakao.com/oauth/token
-            user-info-uri: https://kapi.kakao.com/v2/user/me
-            user-name-attribute: id
+  # 이미지 업로드 크기 (S-03). 서비스에서도 한 번 더 검사 (ttak.image.max-size)
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  # 카카오 로그인 (P2): 키는 환경변수, 공개된 주소만 직접 씀. 카카오 이슈에서 추가
+  # security.oauth2.client.registration.kakao ...
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
+  type-handlers-package: com.ttak.common.mybatis   # Money, FeeRate 변환 (3장)
   configuration:
     map-underscore-to-camel-case: true
+    local-cache-scope: statement                   # 7장, 7-5 트러블슈팅
 
 management:
   endpoints:
     web:
       exposure:
         include: health, prometheus
+
+server:
+  error:
+    include-stacktrace: never
+  forward-headers-strategy: native   # S-02: Caddy가 붙인 X-Forwarded-For로 진짜 IP
+  tomcat:
+    max-swallow-size: 10MB           # 크기 초과 업로드도 400으로 응답하게 (8-2)
 
 # 우리 프로젝트 설정 (@ConfigurationProperties로 받음)
 ttak:
@@ -799,15 +802,32 @@ ttak:
     reuse-grace: 10s
     cookie-secure: true
 
+  auth-limit:
+    login-max-failures: 5
+    login-lock-duration: 15m
+    requests-per-minute: 20
+    max-tracked-keys: 100000
+
+  admin:
+    login-id: ${ADMIN_LOGIN_ID:}     # 비어 있으면 관리자를 만들지 않음 (16장 "관리자 계정")
+    password: ${ADMIN_PASSWORD:}
+    name: 관리자
+
   account-encryption:
     active-key-version: 1                    # 새로 암호화할 때 쓰는 키 버전 (설계 재검토 E-06)
     keys:
       1: ${ACCOUNT_ENCRYPTION_KEY_V1}        # POL-37. 복호화는 저장된 버전의 키로
 
-  crypto:
-    active-key-version: 1                    # 새로 암호화할 때 쓰는 키 버전 (설계 재검토 E-06)
-    keys:
-      1: ${ACCOUNT_ENCRYPTION_KEY_V1}        # POL-37. 복호화는 저장된 버전의 키로
+  image:
+    storage-dir: ${IMAGE_STORAGE_DIR:./data/images}   # 비밀이 아니라 기본값을 둠
+    max-size: 5MB
+    url-prefix: /images/
+
+  # 데모 계정 (FR-AUTH-07, 설계 재검토 S-10). 비밀번호가 아니라 아이디만이라 비밀값 아님
+  demo:
+    login-ids: demobuyer, demoseller         # @LoginId 규칙(영문 소문자·숫자 4~20자)을 지켜야 로그인 가능
+    max-products: 20                         # 데모 판매자 상품 개수 상한
+    # 삭제·판매 중지할 수 없는 기본 상품을 어떻게 구분할지는 8-4에서 정함
 
   toss:
     base-url: https://api.tosspayments.com
@@ -820,12 +840,6 @@ ttak:
     base-url: ${MOCK_BANK_URL}
     connect-timeout: 3s
     read-timeout: 10s
-
-  # 데모 계정 (FR-AUTH-07, 설계 재검토 S-10). 비밀번호가 아니라 아이디만이라 비밀값 아님
-  demo:
-    login-ids: demobuyer, demoseller         # @LoginId 규칙(영문 소문자·숫자 4~20자)을 지켜야 로그인 가능
-    max-products: 20                         # 데모 판매자 상품 개수 상한
-    protected-product-ids: 1, 2, 3           # 삭제·판매 중지할 수 없는 기본 상품 (시드 SQL의 ID와 맞춤)
 
   # 정책 숫자: 코드에 직접 쓰지 않고 여기서 받음
   policy:
@@ -898,24 +912,29 @@ spring:
 ttak:
   jwt:
     secret: test-only-jwt-secret-not-used-anywhere-else-0000000000
-  crypto:
+
+  # 통합 테스트들은 앱 하나를 같이 쓰고 모두 127.0.0.1에서 요청해서, 제한을 사실상 없앤다
+  # (제한 자체는 LoginAttemptLimiterTest, AuthRateLimitFilterTest, AuthLimitPolicyTest가 따로 확인)
+  auth-limit:
+    login-max-failures: 1000
+    login-lock-duration: 15m
+    requests-per-minute: 100000
+    max-tracked-keys: 100000
+
+  # "test-only-account-key-v1-0000000"(32바이트)를 Base64로 바꾼 테스트 전용 가짜 키
+  account-encryption:
     active-key-version: 1
     keys:
-      1: dGVzdC1vbmx5LWtleS0wMDAwMDAwMDAwMDAwMDAwMDA=   # 테스트 전용 가짜 키 (32바이트 Base64)
+      1: dGVzdC1vbmx5LWFjY291bnQta2V5LXYxLTAwMDAwMDA=
+
+  # 테스트가 올린 이미지는 build 폴더에 (gradlew clean으로 지워지고 Git에 안 올라감)
+  image:
+    storage-dir: build/test-images
+
   toss:
     secret-key: test_sk_fake
   bank:
     base-url: http://localhost:0
-
-spring:
-  security:
-    oauth2:
-      client:
-        registration:
-          kakao:
-            client-id: test-kakao-client-id
-            client-secret: test-kakao-client-secret
-            redirect-uri: http://localhost/test
 ```
 
 **규칙의 유일한 예외입니다.** GitHub Actions에는 `.env`가 없어서, 테스트 전용 **가짜 값**을 직접 적습니다.
@@ -1114,6 +1133,15 @@ ERD의 공통 규칙(`docs/erd.md` 0장)을 따르고, 거기 없는 이름은 �
 - 파일 하나에는 한 가지 목적의 변경만 넣습니다.
 - 데모 계정 데이터(FR-AUTH-07)는 마이그레이션 파일에 넣지 않고 `db/seed/`에 따로 둡니다. 초기화용 SQL도 같은 곳에 둡니다.
   이유: 마이그레이션은 모든 환경에 한 번만 적용되는 스키마 변경이고, 데모 데이터는 다시 넣거나 지울 수 있어야 합니다.
+- **기준 데이터는 마이그레이션에 넣습니다.** 서비스가 돌아가는 데 꼭 필요하고, 모든 환경(로컬, 테스트, 배포)에 똑같이 있어야 하는 데이터입니다.
+
+| 기준 데이터 | 마이그레이션 | 없으면 |
+|---|---|---|
+| 카테고리 3개 (`CLOTHING`, `FOOD`, `ETC`) | V5 (#8 8-1) | 상품을 등록할 수 없음 |
+| 초기 수수료율 (의류 1200, 식품 800, 기타 1000, POL-03) | V6 예정 (#8 8-1 약점 1 결정) | 주문할 수 없음 |
+
+  ID는 직접 적습니다 (`category_id = 1`). API 예시와 다른 기준 데이터가 이 번호에 기대기 때문입니다.
+  서버를 새로 만들 때(NFR-AVL-04) 사람이 넣는 걸 잊을 수 없게 하기 위해서입니다.
 
 ### SQL 작성
 
@@ -1230,3 +1258,5 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 2.9 | 2026-12-08 | 20장: AAD, 키 버전 범위, 실패 처리, `AccountNumber` 값 객체, 키 별도 보관 (#7 7-2) |
 | 3.0 | 2026-12-08 | 16장: 관리자 비밀번호는 `.env`가 기준, 다르면 시작할 때 맞춤 (작업 기록 외래 키로 "지우고 재시작" 불가) (#7 7-4) |
 | 3.1 | 2026-12-08 | 9장: 판매자 API 권한 두 층(Security + 인터셉터), `/api/seller/**` 경로 규칙, `@CurrentSeller` (#7 7-5) |
+| 3.2 | 2026-12-08 | 16장 환경변수 목록에 `IMAGE_STORAGE_DIR` (#8 8-2) |
+| 3.3 | 2026-12-08 | 16장: 관리자 계정의 옛 문장 삭제(1번 규칙과 반대), 환경변수 표에 `IMAGE_STORAGE_DIR`(3.2에서 빠짐), 정책 숫자에 데모 설정, 부록 yml을 실제 설정에 맞춤(`crypto` → `account-encryption`, 테스트 설정의 `spring:` 중복). 18장: 기준 데이터(카테고리, 초기 수수료율)는 마이그레이션에 (#8 8-1, 8-3) |

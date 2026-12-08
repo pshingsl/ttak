@@ -17,4 +17,22 @@
         WHERE storage_key = #{storageKey}
     </select>
 
+    <!--
+  ERD product_image "업로드와 연결" 2번 그대로.
+  WHERE 세 조건이 모두 맞아야 바뀐다:
+    product_image_id = #{imageId}  : 요청한 이미지
+    seller_id = #{sellerId}        : 내가 올린 이미지 (남의 이미지 ID를 넣어도 0행)
+    product_id IS NULL             : 아직 안 붙은 이미지 (이미 다른 상품에 쓴 이미지는 0행)
+  0행이면 서비스가 IMAGE_NOT_FOUND. 세 경우를 구분하지 않는다: 남의 이미지가 "있다"는 것도 알려주지 않기 위해 (api.md 1.4)
+-->
+    <update id="linkAsMain">
+        UPDATE product_image
+        SET product_id = #{productId},
+        sort_order = 0,
+        is_main = TRUE
+        WHERE product_image_id = #{imageId}
+        AND seller_id = #{sellerId}
+        AND product_id IS NULL
+    </update>
+
 </mapper>
