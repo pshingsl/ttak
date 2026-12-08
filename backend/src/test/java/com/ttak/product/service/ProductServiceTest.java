@@ -5,10 +5,12 @@ import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.time.TestClock;
 import com.ttak.product.domain.Product;
+import com.ttak.product.domain.ProductStatus;
 import com.ttak.product.dto.ProductCreateRequest;
 import com.ttak.product.mapper.CategoryMapper;
 import com.ttak.product.mapper.ProductImageMapper;
 import com.ttak.product.mapper.ProductMapper;
+import com.ttak.product.storage.ImageProperties;
 import com.ttak.seller.mapper.SellerMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,10 +19,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
-
+import org.springframework.util.unit.DataSize;
 import java.util.List;
 import java.util.Optional;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +30,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.eq;
 
 /**
  * 상품 등록 서비스의 갈림길을 DB 없이 확인한다.
@@ -54,7 +56,9 @@ class ProductServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProductService(productMapper, productImageMapper, categoryMapper, sellerMapper,
-                new DemoProperties(List.of("demoseller"), 20), TestClock.at("2026-12-08T10:00:00"));
+                new DemoProperties(List.of("demoseller"), 20, List.of(1L)),
+                new ImageProperties("build/test-images", DataSize.ofMegabytes(5), "/images/"),
+                TestClock.at("2026-12-08T10:00:00"));
     }
 
     @Test
@@ -110,6 +114,31 @@ class ProductServiceTest {
         service.create(SELLER_ID, request(1L));
 
         verify(productMapper, never()).countNotDeletedBySellerId(anyLong());
+    }
+
+    @Test
+    @DisplayName("[S-10] 데모 판매자의 기본 상품은 삭제·판매 중지할 수 없다 (409), DB를 건드리지 않는다")
+    void demoProtectedProductCannotBeDeletedOrStopped() {
+        given(sellerMapper.findLoginIdBySellerId(SELLER_ID)).willReturn(Optional.of("demoseller"));
+
+        assertThatThrownBy(() -> service.delete(SELLER_ID, 1L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DEMO_PRODUCT_PROTECTED);
+        assertThatThrownBy(() -> service.changeStatus(SELLER_ID, 1L, ProductStatus.STOPPED))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.DEMO_PRODUCT_PROTECTED);
+        verify(productMapper, never()).delete(anyLong(), anyLong(), any());
+        verify(productMapper, never()).changeStatus(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    @DisplayName("[FR-PRD-02] 같은 상태로 다시 보내서 0행이어도, 내 상품이 이미 그 상태면 성공이다")
+    void sameStatusTwiceSucceeds() {
+        given(sellerMapper.findLoginIdBySellerId(SELLER_ID)).willReturn(Optional.of("normalseller"));
+        given(productMapper.changeStatus(eq(100L), eq(SELLER_ID), eq(ProductStatus.STOPPED), any())).willReturn(0);
+        given(productMapper.findMyProductStatus(100L, SELLER_ID)).willReturn(Optional.of("STOPPED"));
+
+        assertThat(service.changeStatus(SELLER_ID, 100L, ProductStatus.STOPPED).status()).isEqualTo("STOPPED");
     }
 
     /**

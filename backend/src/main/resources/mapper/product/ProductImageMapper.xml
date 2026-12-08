@@ -10,11 +10,17 @@
         VALUES (#{sellerId}, #{storageKey}, #{contentType}, #{sizeBytes}, #{isMain}, #{createdAt})
     </insert>
 
-    <!-- uk_product_image_storage_key 유니크 인덱스로 바로 찾는다 -->
+    <!--
+     이미지를 내려줄 때 형식 찾기 (S-03 5번).
+     삭제한 상품의 이미지는 내려주지 않는다 (8-2 약점 2): 데모 계정으로 올린 부적절한 이미지를 지우면 바로 안 보이게.
+     상품에 아직 안 붙은 이미지(업로드 직후 미리보기)와 판매 중지 상품의 이미지는 보인다.
+   -->
     <select id="findContentTypeByStorageKey" resultType="string">
-        SELECT content_type
-        FROM product_image
-        WHERE storage_key = #{storageKey}
+        SELECT pi.content_type
+        FROM product_image pi
+        LEFT JOIN product p ON p.product_id = pi.product_id
+        WHERE pi.storage_key = #{storageKey}
+        AND (pi.product_id IS NULL OR p.status &lt;&gt; 'DELETED')
     </select>
 
     <!--

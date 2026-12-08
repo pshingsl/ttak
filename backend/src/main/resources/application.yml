@@ -117,6 +117,10 @@ ttak:
   demo:
     login-ids: demobuyer, demoseller
     max-products: 20     # 데모 판매자가 가질 수 있는 상품 수 (삭제된 상품 제외). 정책 숫자라 여기 둔다
+    # 삭제·판매 중지할 수 없는 데모 기본 상품 (S-10). 시드 SQL(#13)이 만드는 ID와 맞춘다.
+    # 데모 판매자의 상품일 때만 보호한다: 시드가 없는 서버에서 진짜 판매자의 1번 상품이 막히지 않게
+    protected-product-ids: 1, 2, 3
+
 
   # 첫 관리자 계정 (FR-AUTH-04, conventions.md 16장). 비밀값이지만 빈 기본값을 둔다: 비어 있으면 만들지 않고 넘어감
   admin:

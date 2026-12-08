@@ -26,6 +26,7 @@
 | 1.7 | 2026-12-08 | 4.5-1 이미지 주소 형식, 내려줄 때 응답 헤더, 에러 표. 1.1 공개 API에 `/images/**`. 4.6 이미지 주소 예시. 6장 이미지 저장소 결정 (#8 8-2) |
 | 1.8 | 2026-12-08 | 4.5 상품 등록: 이름 공백 제거, 금액 누락은 400, 저장과 이미지 연결 한 트랜잭션, 데모 상한은 삭제 안 된 상품 기준 (#8 8-3) |
 | 1.9 | 2026-12-08 | 문서 정리: 4.4의 목록용 에러 줄을 4.4-1로 옮김(1.6에서 잘못 들어감), 4.4-1 `appliedAt` 범위, 4.5 에러 표 깨진 줄·중복 줄, 6장 이미지 저장소 중복 줄, 외부 공개 범위에 `/images` |
+| 2.0 | 2026-12-08 | 4.5-2 내 상품 목록·수정·판매 중지·삭제 추가. 삭제한 상품 이미지는 404 (#8 8-4) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -710,6 +711,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 - 이미지는 로그인 없이 볼 수 있습니다 (`GET /images/**`). 주소 모양이 다르거나 DB에 없는 이미지는 404입니다.
 - 응답 헤더: `Content-Type`은 저장된 형식으로 고정, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, 1년 캐시(`immutable`).
 - 저장 위치는 서버 디스크입니다 (8-2). 배포 서버는 Docker 볼륨에 두고 백업에 포함합니다 (#13).
+- 이미지는 로그인 없이 볼 수 있습니다 (`GET /images/**`). 주소 모양이 다르거나, DB에 없거나, **삭제한 상품의 이미지**는 404입니다 (8-4).
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
@@ -717,6 +719,44 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 | `IMAGE_TYPE_NOT_ALLOWED` | 400 | 파일 앞부분이 JPEG·PNG·WebP가 아님 (SVG, GIF, HTML, 빈 파일 포함) |
 | `INVALID_INPUT` | 400 | `file` 칸이 없음, multipart 요청이 아님 |
 | `SELLER_NOT_APPROVED` | 403 | 승인된 판매자가 아님 |
+
+### 4.5-2 내 상품 관리
+
+`GET /api/seller/products?status=&page=0&size=20` · 승인된 판매자 · FR-PRD-02
+
+- 내 상품만, **삭제한 상품은 빼고**, 최신순입니다. `status`는 `ON_SALE` 또는 `STOPPED` (없으면 둘 다). `DELETED`는 400입니다.
+
+```json
+"content": [
+  {
+    "productId": 100, "name": "수제 가죽 지갑", "categoryId": 1, "categoryName": "의류",
+    "price": 30000, "shippingFee": 3000, "status": "ON_SALE",
+    "mainImageUrl": "/images/products/2026/12/7f3c2a1b-8e4d-4f6a-b2c9-1d0e3f5a7b6c.jpg",
+    "createdAt": "2026-12-08T10:00:00"
+  }
+]
+```
+
+`PUT /api/seller/products/{productId}` · 수정 · FR-PRD-02
+- 요청: `{ "name", "categoryId", "price", "shippingFee" }`. 규칙은 4.5와 같습니다. PUT이라 모든 값을 보냅니다.
+- 이미지는 바꾸지 않습니다 (여러 장·교체는 P2, FR-PRD-06). 상태도 바꾸지 않습니다.
+- 이미 들어간 주문은 주문 시점의 가격·요율을 저장해서 바뀌지 않습니다 (POL-05).
+
+`PATCH /api/seller/products/{productId}/status` · 판매 중지·재개 · FR-PRD-02
+- 요청: `{ "status": "STOPPED" }` 또는 `{ "status": "ON_SALE" }`. 그 밖의 값(삭제 포함)은 400.
+- 같은 상태로 다시 보내도 200입니다. 삭제된 상품은 되살릴 수 없습니다(404).
+
+`DELETE /api/seller/products/{productId}` · 삭제 · FR-PRD-05
+- 상태만 `DELETED`로 바꾸고 삭제 시각을 기록합니다. 목록·상세·이미지(`/images/...`)에서 바로 안 보입니다. 주문 내역에는 남습니다.
+
+응답(수정·상태 변경·삭제 공통) `200`, `data`에 `{ "productId": 100, "status": "STOPPED" }`
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_INPUT` | 400 | 입력값 규칙 위반, 허용하지 않는 `status` |
+| `PRODUCT_NOT_FOUND` | 404 | 없거나, **남의 상품**이거나, 삭제된 상품 (구분하지 않음, 1.4) |
+| `CATEGORY_NOT_FOUND` | 404 | 수정할 때 없는 카테고리 |
+| `DEMO_PRODUCT_PROTECTED` | 409 | 데모 판매자의 기본 상품(설정 `ttak.demo.protected-product-ids`)을 삭제·판매 중지 (S-10) |
 
 ### 4.6 상품 목록
 
