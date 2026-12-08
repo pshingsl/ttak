@@ -1,19 +1,12 @@
 logging:
   level:
-    com.ttak: DEBUG # 로컬에서는 MyBatis SQL과 값까지 보임 (conventions.md 10장 L-3)
+    com.ttak: DEBUG   # 로컬에서는 MyBatis SQL과 값까지 보임 (conventions.md 10장 L-3)
 
 ttak:
   policy:
-    settlement-cycle: DAILY # 개발할 때만 매일 정산으로 확인 (POL-14)
+    settlement-cycle: DAILY   # 개발할 때만 매일 정산으로 확인 (POL-14)
 
   refresh-token:
     # 로컬은 http://localhost라서 Secure를 끈다. 배포는 application.yml의 true를 그대로 쓴다.
     # (Chrome은 localhost를 예외로 Secure 쿠키를 받아 주지만, 브라우저마다 달라서 끈다)
     cookie-secure: false
-
-  # 계좌번호 암호화 가짜 키. "test-only-account-key-v1-0000000"(32바이트)를 Base64로 바꾼 값이다.
-  # 진짜 키가 아니라 Git에 올려도 된다. 배포 서버는 이 파일을 읽지 않는다.
-  account-encryption:
-    active-key-version: 1
-    keys:
-      1: dGVzdC1vbmx5LWFjY291bnQta2V5LXYxLTAwMDAwMD
