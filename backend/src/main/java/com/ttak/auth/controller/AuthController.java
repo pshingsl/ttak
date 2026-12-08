@@ -16,11 +16,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 인증 API (api.md 3.1). 이번 묶음은 회원가입과 아이디 중복 확인. 로그인·재발급·로그아웃은 6-4, 6-5에서 추가한다.
+ * 인증 API (api.md 3.1): 회원가입, 아이디 중복 확인, 로그인, 재발급, 로그아웃, 관리자 로그인.
  *
- * 두 API 모두 로그인 없이 부를 수 있다. 공개 목록은 SecurityConfig에 이미 있다 (PUBLIC_POST, PUBLIC_GET).
+ * 모두 로그인 없이 부를 수 있다. 공개 목록은 SecurityConfig에 있다 (PUBLIC_POST, PUBLIC_GET).
+ * 로그아웃도 공개다: Access Token이 만료된 뒤에도 쿠키만으로 로그아웃할 수 있게 (api.md 1.1, 6-5a).
  *
- * 컨트롤러는 요청을 받고 응답을 감싸는 일만 한다. 규칙(중복 확인, 해시)은 SignupService에 있다.
+ * 컨트롤러는 요청을 받고 응답을 감싸는 일만 한다. 규칙은 SignupService, AuthService, AdminAuthService에 있다.
  */
 @RestController
 @RequestMapping("/api/auth")
