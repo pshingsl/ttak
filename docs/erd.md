@@ -17,6 +17,7 @@
 | 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
 | 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1) |
 | 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
+| 1.1 | 2026-12-08 | `category` 기본 데이터, `product` 상태·이름·삭제 시각 CHECK, `product_image` 형식·연결 상태 CHECK, 대표 한 장 유니크, **(상품, 판매자) 복합 외래 키** (#8 8-1). `fee_rate`는 초기 요율과 `created_by` 문제를 정한 뒤 따로 |
 
 ---
 
@@ -299,8 +300,10 @@ erDiagram
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | category_id | BIGINT | PK | |
-| code | VARCHAR(30) | UNIQUE | `CLOTHING`, `FOOD`, `ETC` |
+| code | VARCHAR(30) | NOT NULL, UNIQUE (`uk_category_code`) | `CLOTHING`, `FOOD`, `ETC` |
 | name | VARCHAR(50) | NOT NULL | |
+
+기본 데이터 3개(`1 CLOTHING 의류`, `2 FOOD 식품`, `3 ETC 기타`)는 V5 마이그레이션에서 넣습니다. 데모 데이터가 아니라 상품 등록에 꼭 필요한 기준 데이터라서입니다.
 
 ### fee_rate (P1)
 
@@ -353,7 +356,10 @@ UNIQUE KEY uk_fee_rate_active (category_id, active_valid_from)
 | deleted_at | DATETIME | NULL | 삭제 시각 (기록용. 조회는 `status`로 거름) |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**제약**: `CHECK (price BETWEEN 100 AND 100000000)`, `CHECK (shipping_fee BETWEEN 0 AND 100000)` (E-01, S-08)
+**제약**: `ck_product_price` (100 ~ 1억), `ck_product_shipping_fee` (0 ~ 10만) (E-01, S-08),
+`ck_product_status` (`ON_SALE`, `STOPPED`, `DELETED`), `ck_product_name` (공백만은 안 됨),
+`ck_product_deleted_at` (`DELETED`면 `deleted_at`이 있고, 아니면 없음),
+`uk_product_id_seller (product_id, seller_id)` (아래 `product_image`의 복합 외래 키가 가리키는 대상)
 
 **인덱스**: `(category_id, status)` — 상품 목록 조회 (NFR-PERF-07)
 
@@ -373,7 +379,13 @@ UNIQUE KEY uk_fee_rate_active (category_id, active_valid_from)
 | is_main | BOOLEAN | NOT NULL, 기본 false | 대표 이미지 여부 |
 | created_at | DATETIME | NOT NULL | 업로드 시각 |
 
-**제약**: `UNIQUE (product_id, sort_order)`, `CHECK (size_bytes > 0)`
+**제약**
+- `uk_product_image_storage_key`, `uk_product_image_sort (product_id, sort_order)`, `ck_product_image_size (> 0)`
+- `ck_product_image_content_type`: `image/jpeg`, `image/png`, `image/webp`만 (S-03)
+- `ck_product_image_link`: 연결 전이면 순서 없음·대표 아님, 연결 후면 순서 있음
+- `uk_product_image_main`: 생성 컬럼 `main_product_id`(대표면 `product_id`, 아니면 `NULL`)에 유니크 → 상품마다 대표 한 장
+- **`fk_product_image_product (product_id, seller_id) → product (product_id, seller_id)`**: 이미지를 올린 판매자와 상품의 판매자가 같아야 함. 서비스가 실수로 남의 상품 ID를 넘겨도 DB가 막음 (E-04 보강)
+- 크기 상한(5MB)은 정책 값이라 DB에 두지 않고 설정에서 관리 (`conventions.md` 16장)
 
 **업로드와 연결** (E-04)
 1. 업로드할 때 파일을 저장하고, `seller_id`와 함께 행을 만듭니다. 이때 `product_id`는 `NULL`입니다.
