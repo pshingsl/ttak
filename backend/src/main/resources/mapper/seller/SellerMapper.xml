@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- seller 테이블 SQL (ERD seller) -->
+<mapper namespace="com.ttak.seller.mapper.SellerMapper">
+
+    <!-- active_business_number(생성 컬럼)는 읽지 않는다. DB가 유니크 검사에만 쓰는 값이다 -->
+    <resultMap id="sellerMap" type="com.ttak.seller.domain.Seller">
+        <id     property="sellerId"       column="seller_id"/>
+        <result property="memberId"       column="member_id"/>
+        <result property="businessNumber" column="business_number"/>
+        <result property="businessName"   column="business_name"/>
+        <result property="status"         column="status"/>
+        <result property="approvedAt"     column="approved_at"/>
+        <result property="rejectReason"   column="reject_reason"/>
+        <result property="reviewedBy"     column="reviewed_by"/>
+        <result property="reviewedAt"     column="reviewed_at"/>
+        <result property="createdAt"      column="created_at"/>
+        <result property="updatedAt"      column="updated_at"/>
+    </resultMap>
+
+    <sql id="sellerColumns">
+        seller_id, member_id, business_number, business_name, status, approved_at,
+        reject_reason, reviewed_by, reviewed_at, created_at, updated_at
+    </sql>
+
+    <!-- 생성 컬럼(active_business_number)에는 값을 넣지 않는다. 넣으려고 하면 MySQL이 거부한다 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="sellerId">
+        INSERT INTO seller (member_id, business_number, business_name, status, created_at, updated_at)
+        VALUES (#{memberId}, #{businessNumber}, #{businessName}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <!-- member_id 유니크 인덱스(uk_seller_member)로 바로 찾는다 -->
+    <select id="findByMemberId" resultMap="sellerMap">
+        SELECT <include refid="sellerColumns"/>
+        FROM seller
+        WHERE member_id = #{memberId}
+    </select>
+
+    <!--
+      재신청 (T-73): REJECTED → PENDING.
+      WHERE status = 'REJECTED': 반려 상태일 때만 바꾼다. 동시에 두 번 재신청하면,
+        첫 번째가 PENDING으로 바꾸고 나서 두 번째는 조건에 맞는 행이 없어 0행이 바뀐다 → 서비스가 409로 거부.
+      reject_reason = NULL: 새 신청이니 지난 반려 사유를 지운다 (ERD). 이력은 admin_audit_log에 있다.
+      reviewed_by, reviewed_at은 그대로 둔다: "마지막으로 검토한 관리자"는 여전히 그 반려를 한 사람이다.
+      사업자번호가 바뀌어 다른 살아 있는 판매자와 겹치면, 생성 컬럼이 다시 계산되면서 uk_seller_active_business_number에 걸린다.
+    -->
+    <update id="reapply">
+        UPDATE seller
+        SET status          = 'PENDING',
+        business_number = #{businessNumber},
+        business_name   = #{businessName},
+        reject_reason   = NULL,
+        updated_at      = #{now}
+        WHERE seller_id = #{sellerId}
+        AND status = 'REJECTED'
+    </update>
+
+</mapper>

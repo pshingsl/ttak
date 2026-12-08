@@ -18,6 +18,7 @@
 | 0.9 | 2026-12-03 | 1.1: 공개 목록에 없는 경로는 기본으로 막음, 로그아웃은 로그인 필요 (#5 묶음 5) |
 | 1.0 | 2026-12-07 | 4.1-1: 비밀번호는 ASCII만 (BCrypt 72바이트 제한), 4.1-2: 아이디 규칙에 안 맞으면 400 (#6 6-3b) |
 | 1.1 | 2026-12-08 | 로그아웃은 로그인 없이 부를 수 있게 바꿈 (0.9 결정 뒤집음, Access Token이 만료된 뒤에도 로그아웃할 수 있게, #6 6-5a), 4.1 로그인 시도 제한·IP별 요청 수 제한 상세 (#6 6-5b), 4.2-1 내 정보(`/api/me`) 상세 추가, 3.1 카카오 로그인 P2로 (#6 6-7) |
+| 1.2 | 2026-12-08 | 4.3: 하이픈·공백 제거, 사업자번호 형식 오류는 `INVALID_INPUT`으로 (`INVALID_BUSINESS_NUMBER` 삭제), 재신청 설명. 4.3-1 내 신청 상태 추가 (#7 7-3) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -509,6 +510,10 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 }
 ```
 
+- 사업자번호와 계좌번호의 하이픈·공백은 지우고 받습니다. `123-45-67890`도 됩니다.
+- 형식이 틀리면 `INVALID_INPUT`(400)이고, `fields`에 칸 이름이 나옵니다. 계좌 칸은 `account.accountNumber`처럼 나옵니다.
+- 반려(`REJECTED`)된 경우에만 다시 신청할 수 있습니다. 같은 판매자 행이 승인 대기로 돌아가고, 반려 사유는 지워지고, 이전 계좌는 이력으로 남습니다 (FR-SEL-08, T-73).
+
 응답 `201`
 
 ```json
@@ -527,9 +532,39 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
-| `INVALID_BUSINESS_NUMBER` | 400 | 사업자번호가 숫자 10자리가 아님 |
-| `SELLER_ALREADY_APPLIED` | 409 | 이미 신청했거나 판매자임 |
+| `INVALID_INPUT` | 400 | 사업자번호가 숫자 10자리가 아님, 계좌번호가 숫자 10~16자리가 아님, 은행 코드가 숫자 3자리가 아님, 상호 100자·예금주 50자 초과 |
+| `SELLER_ALREADY_APPLIED` | 409 | 승인 대기·승인·판매 중지·탈퇴 상태 (반려만 다시 신청 가능) |
 | `BUSINESS_NUMBER_DUPLICATED` | 409 | 승인 대기 중이거나 승인된 다른 판매자가 쓰는 사업자번호. 반려·탈퇴된 판매자의 번호는 다시 쓸 수 있음 (E-02) |
+
+### 4.3-1 내 판매자 신청 상태
+
+`GET /api/seller-applications/me` · 로그인한 회원 · FR-SEL-01, 03
+
+응답 `200`
+
+```json
+{
+  "success": true,
+  "data": {
+    "sellerId": 10,
+    "status": "REJECTED",
+    "businessNumber": "0000000000",
+    "businessName": "테스트공방",
+    "bankCode": "004",
+    "accountNumberMasked": "000-***-***123",
+    "accountHolder": "홍길동",
+    "rejectReason": "사업자번호와 상호가 일치하지 않음"
+  },
+  "error": null
+}
+```
+
+- `rejectReason`은 반려일 때만 있고, 나머지 상태에서는 `null`입니다.
+- 화면은 반려된 경우 이 값으로 재신청 양식을 미리 채웁니다. 계좌번호는 가린 값이라 다시 입력해야 합니다.
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `SELLER_NOT_FOUND` | 404 | 신청한 적이 없음 |
 
 ### 4.4 관리자: 판매자 승인
 

@@ -19,8 +19,13 @@ import java.util.regex.Pattern;
  */
 public record AccountNumber(String value) {
 
-    /** 국내 은행 계좌번호는 대부분 10~14자리. 증권사·가상계좌 여유를 두고 16자리까지 */
-    private static final Pattern DIGITS_10_TO_16 = Pattern.compile("^[0-9]{10,16}$");
+    /**
+     * 국내 은행 계좌번호는 대부분 10~14자리. 증권사·가상계좌 여유를 두고 16자리까지.
+     * 요청 DTO의 @Pattern도 이 상수를 쓴다. 규칙을 한 곳에만 둬서, 화면 검증과 도메인 검증이 갈라지지 않게.
+     * (어노테이션 값에는 컴파일할 때 정해지는 상수만 쓸 수 있어서 public static final String으로 둔다)
+     */
+    public static final String REGEX = "^[0-9]{10,16}$";
+    private static final Pattern DIGITS_10_TO_16 = Pattern.compile(REGEX);
 
     /** 가린 값에서 앞뒤로 보여주는 자리 수 (POL-37 예: 110-***-***789) */
     private static final int VISIBLE_DIGITS = 3;
