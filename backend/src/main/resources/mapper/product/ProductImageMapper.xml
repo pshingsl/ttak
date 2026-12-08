@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- product_image 테이블 SQL (ERD product_image) -->
+<mapper namespace="com.ttak.product.mapper.ProductImageMapper">
+
+    <!-- 업로드 직후: product_id, sort_order는 NULL, is_main은 FALSE (ck_product_image_link) -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="productImageId">
+        INSERT INTO product_image (seller_id, storage_key, content_type, size_bytes, is_main, created_at)
+        VALUES (#{sellerId}, #{storageKey}, #{contentType}, #{sizeBytes}, #{isMain}, #{createdAt})
+    </insert>
+
+    <!-- uk_product_image_storage_key 유니크 인덱스로 바로 찾는다 -->
+    <select id="findContentTypeByStorageKey" resultType="string">
+        SELECT content_type
+        FROM product_image
+        WHERE storage_key = #{storageKey}
+    </select>
+
+</mapper>
