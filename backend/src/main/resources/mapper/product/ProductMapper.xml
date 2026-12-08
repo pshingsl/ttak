@@ -116,4 +116,78 @@
         AND status &lt;&gt; 'DELETED'
     </select>
 
+    <!-- ============================================================
+     공개 조회 (8-5). 로그인 없이 누구나. 목록·개수·상세가 같은 조건을 쓴다
+     ============================================================ -->
+
+    <resultMap id="publicProductRowMap" type="com.ttak.product.dto.PublicProductRow">
+        <constructor>
+            <arg column="product_id"    javaType="_long"/>
+            <arg column="name"          javaType="string"/>
+            <arg column="category_id"   javaType="_long"/>
+            <arg column="category_name" javaType="string"/>
+            <arg column="price"         javaType="_long"/>
+            <arg column="shipping_fee"  javaType="_long"/>
+            <arg column="storage_key"   javaType="string"/>
+            <arg column="seller_name"   javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <sql id="publicColumns">
+        p.product_id, p.name, p.category_id, c.name AS category_name,
+        p.price, p.shipping_fee, pi.storage_key, s.business_name AS seller_name
+    </sql>
+
+    <!--
+      공개 조건: 상품이 판매 중 + 판매자가 승인 상태.
+      판매자 조건이 없으면, 판매 중지·탈퇴한 판매자(P2)의 상품이 ON_SALE 그대로 목록에 남는다 (8-5에서 찾음).
+      seller는 JOIN(필수), 이미지는 LEFT JOIN(없어도 상품은 보임. 등록 트랜잭션상 항상 있음)
+    -->
+    <sql id="publicFrom">
+        FROM product p
+        JOIN seller s ON s.seller_id = p.seller_id
+        JOIN category c ON c.category_id = p.category_id
+        LEFT JOIN product_image pi ON pi.main_product_id = p.product_id
+    </sql>
+
+    <!--
+      이름 검색 (A-03): 이름 어디에든 들어 있으면.
+      ESCAPE '\\': MySQL 문자열 '\\'는 역슬래시 한 글자다. LikeEscaper가 붙인 \를 "다음 글자는 글자 그대로"로 읽는다.
+      앞에 %가 있어서 인덱스를 못 탄다. NFR-PERF-07 측정에서 느리면 FULLTEXT(ngram)로 바꾸고 ADR을 쓴다 (api.md 4.6)
+    -->
+    <sql id="publicWhere">
+        WHERE p.status = 'ON_SALE'
+        AND s.status = 'APPROVED'
+        <if test="categoryId != null">
+            AND p.category_id = #{categoryId}
+        </if>
+        <if test="keyword != null">
+            AND p.name LIKE CONCAT('%', #{keyword}, '%') ESCAPE '\\'
+        </if>
+    </sql>
+
+    <select id="findPublicProducts" resultMap="publicProductRowMap">
+        SELECT <include refid="publicColumns"/>
+        <include refid="publicFrom"/>
+        <include refid="publicWhere"/>
+        ORDER BY p.product_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <!-- 개수에는 이미지·카테고리 JOIN이 필요 없다. 판매자 JOIN은 조건(APPROVED) 때문에 필요하다 -->
+    <select id="countPublicProducts" resultType="long">
+        SELECT COUNT(*)
+        FROM product p
+        JOIN seller s ON s.seller_id = p.seller_id
+        <include refid="publicWhere"/>
+    </select>
+
+    <select id="findPublicProduct" resultMap="publicProductRowMap">
+        SELECT <include refid="publicColumns"/>
+        <include refid="publicFrom"/>
+        WHERE p.product_id = #{productId}
+        AND p.status = 'ON_SALE'
+        AND s.status = 'APPROVED'
+    </select>
+
 </mapper>

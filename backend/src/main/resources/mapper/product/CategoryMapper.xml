@@ -8,4 +8,19 @@
         SELECT EXISTS (SELECT 1 FROM category WHERE category_id = #{categoryId})
     </select>
 
+    <resultMap id="categoryMap" type="com.ttak.product.dto.CategoryResponse">
+        <constructor>
+            <arg column="category_id" javaType="_long"/>
+            <arg column="code"        javaType="string"/>
+            <arg column="name"        javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <!-- ID 순서 = 마이그레이션에서 정한 순서 (의류, 식품, 기타) -->
+    <select id="findAll" resultMap="categoryMap">
+        SELECT category_id, code, name
+        FROM category
+        ORDER BY category_id
+    </select>
+
 </mapper>
