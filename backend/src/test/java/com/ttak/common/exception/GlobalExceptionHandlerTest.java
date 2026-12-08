@@ -65,8 +65,18 @@ class GlobalExceptionHandlerTest {
             throw new IllegalStateException("계좌번호 0000000000123 처리 실패");
         }
 
+        /**
+         * 매핑하지 않은 제약의 예시. 현재 계좌가 두 개가 되는 건 사용자 잘못이 아니라 우리 코드의 버그라서
+         * 앞으로도 409로 매핑하지 않고 500이어야 한다. (7-3 전에는 uk_seller_active_business_number를 썼는데, 7-3에서 매핑해서 바꿈)
+         */
         @GetMapping("/duplicate")
         public void duplicate() {
+            throw new DuplicateKeyException(
+                    "Duplicate entry '10-1' for key 'seller_account.uk_seller_account_active'");
+        }
+
+        @GetMapping("/duplicate-business-number")
+        public void duplicateBusinessNumber() {
             throw new DuplicateKeyException(
                     "Duplicate entry '0000000000' for key 'seller.uk_seller_active_business_number'");
         }
@@ -148,6 +158,15 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(get("/test/duplicate"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"))
+                .andExpect(content().string(not(containsString("10-1"))));
+    }
+
+    @Test
+    @DisplayName("[E-02] 사업자번호 제약(uk_seller_active_business_number)은 409 BUSINESS_NUMBER_DUPLICATED이고, 번호는 응답에 없다")
+    void businessNumberConstraintIsConflict() throws Exception {
+        mockMvc.perform(get("/test/duplicate-business-number"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("BUSINESS_NUMBER_DUPLICATED"))
                 .andExpect(content().string(not(containsString("0000000000"))));
     }
 
