@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- product 테이블 SQL (ERD product) -->
+<mapper namespace="com.ttak.product.mapper.ProductMapper">
+
+    <!--
+      price, shippingFee는 Money 타입이다. mybatis.type-handlers-package(common.mybatis)에 있는
+      MoneyTypeHandler가 Money ↔ BIGINT를 바꿔 준다 (conventions.md 3장). 그래서 #{price}만 써도 된다.
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="productId">
+        INSERT INTO product (seller_id, category_id, name, price, shipping_fee, status, created_at, updated_at)
+        VALUES (#{sellerId}, #{categoryId}, #{name}, #{price}, #{shippingFee}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <!-- 외래 키(fk_product_seller)가 만든 seller_id 인덱스로 센다 -->
+    <select id="countNotDeletedBySellerId" resultType="int">
+        SELECT COUNT(*)
+        FROM product
+        WHERE seller_id = #{sellerId}
+        AND status &lt;&gt; 'DELETED'
+    </select>
+
+</mapper>

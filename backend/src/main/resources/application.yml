@@ -112,6 +112,12 @@ ttak:
     max-size: 5MB                 # S-03 1번. spring.servlet.multipart.max-file-size와 같게
     url-prefix: /images/          # 화면에 보내는 주소의 앞부분. 저장소를 바꾸면 여기만 바꾼다
 
+  # 데모 계정 (FR-AUTH-07, S-10). README에 공개하는 계정이라 비밀이 아니다 → 환경변수가 아니라 여기 둔다
+  # 실서비스로 바뀌면 이 목록을 비우면 된다 (ERD 0장 "데모 데이터 초기화")
+  demo:
+    login-ids: demobuyer, demoseller
+    max-products: 20     # 데모 판매자가 가질 수 있는 상품 수 (삭제된 상품 제외). 정책 숫자라 여기 둔다
+
   # 첫 관리자 계정 (FR-AUTH-04, conventions.md 16장). 비밀값이지만 빈 기본값을 둔다: 비어 있으면 만들지 않고 넘어감
   admin:
     login-id: ${ADMIN_LOGIN_ID:}

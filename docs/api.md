@@ -22,6 +22,10 @@
 | 1.3 | 2026-12-08 | 4.4-1 관리자 신청 목록 추가, 4.4 동시 처리·작업 기록 값·사유 규칙, 4.1 요청 수 제한에 판매자 신청 POST 추가 (#7 7-4). 5장에서 `INVALID_BUSINESS_NUMBER` 삭제(1.2에서 빠짐), 1.1 공개 API 표에 로그아웃 추가(1.1에서 빠짐), 4.1 예시 아이디를 `demobuyer`로 |
 | 1.4 | 2026-12-08 | 4.3-2 판매자 정보 추가. `/api/seller/**`는 요청마다 DB에서 승인 여부 확인 (#7 7-5) |
 | 1.5 | 2026-12-08 | 4.2-1 `/api/me`에 `isSeller`(승인된 판매자만 true), `sellerStatus` 추가. 4.1 로그인 응답에서 `isSeller` 제외 (판매자 여부는 `/api/me` 한 곳에서) (#7 7-6) |
+| 1.6 | 2026-12-08 | 4.3 에러 표에 `TOO_MANY_REQUESTS`, 4.4-1 에러와 `appliedAt` 범위 (#7 문서 검토) |
+| 1.7 | 2026-12-08 | 4.5-1 이미지 주소 형식, 내려줄 때 응답 헤더, 에러 표. 1.1 공개 API에 `/images/**`. 4.6 이미지 주소 예시. 6장 이미지 저장소 결정 (#8 8-2) |
+| 1.8 | 2026-12-08 | 4.5 상품 등록: 이름 공백 제거, 금액 누락은 400, 저장과 이미지 연결 한 트랜잭션, 데모 상한은 삭제 안 된 상품 기준 (#8 8-3) |
+| 1.9 | 2026-12-08 | 문서 정리: 4.4의 목록용 에러 줄을 4.4-1로 옮김(1.6에서 잘못 들어감), 4.4-1 `appliedAt` 범위, 4.5 에러 표 깨진 줄·중복 줄, 6장 이미지 저장소 중복 줄, 외부 공개 범위에 `/images` |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -52,7 +56,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
 
 | 메서드 | 경로 |
 |---|---|
-| GET | `/api/products`, `/api/products/{productId}`, `/api/categories` |
+| GET | `/api/products`, `/api/products/{productId}`, `/api/categories`, `/images/**` (상품 이미지) |
 | POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`, `/api/auth/admin/login`, `/api/auth/signup` |
 | GET | `/api/auth/login-ids/{loginId}/exists` |
 
@@ -474,7 +478,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 응답 `200`
 
 ```json
- {
+{
   "success": true,
   "data": {
     "memberId": 1,
@@ -545,6 +549,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 | `INVALID_INPUT` | 400 | 사업자번호가 숫자 10자리가 아님, 계좌번호가 숫자 10~16자리가 아님, 은행 코드가 숫자 3자리가 아님, 상호 100자·예금주 50자 초과 |
 | `SELLER_ALREADY_APPLIED` | 409 | 승인 대기·승인·판매 중지·탈퇴 상태 (반려만 다시 신청 가능) |
 | `BUSINESS_NUMBER_DUPLICATED` | 409 | 승인 대기 중이거나 승인된 다른 판매자가 쓰는 사업자번호. 반려·탈퇴된 판매자의 번호는 다시 쓸 수 있음 (E-02) |
+| `TOO_MANY_REQUESTS` | 429 | 같은 IP에서 인증 API와 합쳐 1분에 20번 넘게 요청 (4.1, 사업자번호 선점 반복 방지) |
 
 ### 4.3-1 내 판매자 신청 상태
 
@@ -620,6 +625,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 
 - `status` 기본값은 `PENDING`. 신청(재신청 포함) 시각이 오래된 것부터 (먼저 신청한 사람을 먼저 처리).
 - 계좌번호는 관리자에게도 가린 값만 보여줍니다 (POL-37).
+- `appliedAt`은 신청(재신청 포함) 시각입니다. `PENDING`, `REJECTED` 목록에서만 정확합니다. 승인된 판매자 목록은 P2의 `GET /api/admin/sellers`로 따로 만듭니다 (7-4 약점 3).
 
 ```json
 "data": {
@@ -634,6 +640,10 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
   "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
 }
 ```
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_INPUT` | 400 | `size`가 1~100 밖, `page`가 음수, `status`가 없는 상태 값 |
 
 ### 4.5 상품 등록
 
@@ -654,15 +664,20 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 }
 ```
 
+- 상품명은 앞뒤 공백을 지우고 받습니다. 1~100자.
+- `price`, `shippingFee`를 보내지 않으면 0원이 아니라 400입니다 (무료 배송은 `0`을 직접 보냄).
+- 상품 저장과 이미지 연결은 한 트랜잭션입니다. 이미지가 잘못됐으면 상품도 저장되지 않습니다.
+- 이미지를 붙일 상품이 내 상품인지는 DB의 복합 외래 키도 한 번 더 막습니다 (ERD 1.1).
+
 응답 `201`, `data`에 `{ "productId": 100 }`
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
+| `INVALID_INPUT` | 400 | 가격이 100원~1억 원 밖, 배송비가 0~10만 원 밖, 이름이 비어 있거나 100자 초과, 금액을 보내지 않음 (`conventions.md` 9장 입력값 범위) |
 | `SELLER_NOT_APPROVED` | 403 | 승인되지 않은 판매자 |
 | `CATEGORY_NOT_FOUND` | 404 | |
-| `IMAGE_NOT_FOUND` | 404 | 없거나, 내가 올린 이미지가 아니거나, 이미 다른 상품에 쓴 이미지 |
-| `DEMO_PRODUCT_LIMIT` | 409 | 데모 판매자는 상품을 20개까지만 등록할 수 있음 (S-10) |
-| 입력값 검증 | 400 | 가격이 100원~1억 원 밖, 배송비가 0~10만 원 밖, 이름이 비어 있거나 100자 초과 등 (`conventions.md` 9장 입력값 범위) |
+| `IMAGE_NOT_FOUND` | 404 | 없거나, 내가 올린 이미지가 아니거나, 이미 다른 상품에 쓴 이미지 (세 경우를 구분하지 않음) |
+| `DEMO_PRODUCT_LIMIT` | 409 | 데모 판매자(설정 `ttak.demo.login-ids`)의 삭제되지 않은 상품이 20개 (S-10) |
 
 ### 4.5-1 상품 이미지 업로드
 
@@ -685,10 +700,23 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 ```json
 {
   "success": true,
-  "data": { "imageId": 42, "imageUrl": "https://.../products/2026/11/0b6f...e1.jpg" },
+  "data": { "imageId": 42, "imageUrl": "/images/products/2026/12/0b6f0c2e-5d1a-4c1e-9a7b-3f2d1e0c9b8a.jpg" },
   "error": null
 }
 ```
+
+- `imageUrl`은 `/images/products/{연}/{월}/{UUID}.{jpg|png|webp}` 형식의 상대 주소입니다. 프론트와 백엔드가 같은 사이트라 그대로 씁니다 (2.1, S-07).
+- 확장자는 사용자가 보낸 파일 이름이 아니라 **파일 앞부분으로 판단한 형식**에서 정합니다.
+- 이미지는 로그인 없이 볼 수 있습니다 (`GET /images/**`). 주소 모양이 다르거나 DB에 없는 이미지는 404입니다.
+- 응답 헤더: `Content-Type`은 저장된 형식으로 고정, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'`, 1년 캐시(`immutable`).
+- 저장 위치는 서버 디스크입니다 (8-2). 배포 서버는 Docker 볼륨에 두고 백업에 포함합니다 (#13).
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `IMAGE_TOO_LARGE` | 400 | 5MB 초과 |
+| `IMAGE_TYPE_NOT_ALLOWED` | 400 | 파일 앞부분이 JPEG·PNG·WebP가 아님 (SVG, GIF, HTML, 빈 파일 포함) |
+| `INVALID_INPUT` | 400 | `file` 칸이 없음, multipart 요청이 아님 |
+| `SELLER_NOT_APPROVED` | 403 | 승인된 판매자가 아님 |
 
 ### 4.6 상품 목록
 
@@ -706,7 +734,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
         "name": "수제 가죽 지갑",
         "price": 30000,
         "shippingFee": 3000,
-        "mainImageUrl": "https://.../products/2026/11/7f3c.jpg",
+        "mainImageUrl": "/images/products/2026/12/7f3c2a1b-8e4d-4f6a-b2c9-1d0e3f5a7b6c.jpg",
         "sellerName": "테스트공방"
       }
     ],
@@ -716,7 +744,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 }
 ```
 
-판매 중(`ON_SALE`)인 상품만 보여줍니다. 이미지 URL은 저장된 경로 앞에 저장소 주소를 붙여 만듭니다.
+판매 중(`ON_SALE`)인 상품만 보여줍니다. 이미지 주소는 저장된 경로 앞에 `ttak.image.url-prefix`(`/images/`)를 붙여 만듭니다 (4.5-1).
 
 **이름 검색** (설계 재검토 A-03)
 - `keyword`는 앞뒤 공백을 지우고 1~50자만 받습니다. 넘으면 400.
@@ -1110,7 +1138,7 @@ P2·P3 에러 코드는 해당 기능을 만들 때 추가합니다.
 | 항목 | 내용 | 확인 시점 |
 |---|---|---|
 | 프론트·백엔드 도메인 | 쿠키가 막히지 않도록 Vercel rewrite로 같은 도메인처럼 쓸 수 있는지 | 걷는 뼈대 |
-| 이미지 저장소 | 서버 디스크 / Oracle 무료 오브젝트 스토리지 중 선택 | 걷는 뼈대 |
-| 외부 공개 범위 (S-04) | 외부에는 프론트, `/api`, 카카오 콜백만 공개. Actuator는 관리 포트로 분리, Grafana·모의 은행·MySQL은 외부 포트를 열지 않음 (방향은 추천안으로, 적용은 배포 때) | 첫 배포 |
+| 외부 공개 범위 (S-04) | 외부에는 프론트, `/api`, `/images`, 카카오 콜백만 공개. Actuator는 관리 포트로 분리, Grafana·모의 은행·MySQL은 외부 포트를 열지 않음 (방향은 추천안으로, 적용은 배포 때) | 첫 배포 |
 | 프론트 배포 방식 (S-07) | (가) Vercel rewrite / (나) 프론트도 Oracle 서버의 Caddy에서 제공 | 프론트·백엔드 완성 후 첫 배포 |
 | ~~Toss 거래 조회~~ | ✅ 2026-11-30 확인 완료. 거래 조회·단건 조회는 테스트 환경에서 됨, 정산 조회는 빈 목록 → 가짜 데이터로 검증 (POL-25) | 완료 |
+| ~~이미지 저장소~~ | ✅ 2026-12-08 서버 디스크 + 앱이 내려줌 (8-2). `ImageStorage` 인터페이스로 나눠 두어 오브젝트 스토리지로 옮길 수 있음 | 완료 |

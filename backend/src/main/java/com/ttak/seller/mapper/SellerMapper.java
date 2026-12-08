@@ -51,4 +51,7 @@ public interface SellerMapper {
 
     /** 판매자 ID로 찾는다. 인터셉터가 확인한 sellerId로 판매자 정보를 읽을 때 */
     Optional<Seller> findById(@Param("sellerId") long sellerId);
+
+    /** 판매자의 회원 아이디. 데모 판매자인지 확인할 때 (S-10). 카카오 회원(P2)은 null */
+    Optional<String> findLoginIdBySellerId(@Param("sellerId") long sellerId);
 }
