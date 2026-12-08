@@ -15,6 +15,8 @@
 | 0.6 | 2026-11-28 | `seller_order`에 결제 전 상태 `PAYMENT_PENDING` 추가, `pg_payment_key` 저장 시점 변경 (상태 전이표 작성 중 발견). 배치 메타 테이블은 Flyway로 생성 |
 | 0.7 | 2026-11-28 | 금액·수량·요율 `CHECK` 제약 추가(E-01), 이미지를 업로드 시점에 판매자와 함께 기록(E-04), 사업자번호는 승인 대기·승인된 판매자끼리만 유니크(E-02), 정산 합계 저장을 0장 규칙의 예외로 명시(E-03), 반려 사유·검토자 컬럼, 배송 완료 처리자, 작업 기록 P1 (E-05), 암호문 저장 형식(E-06), 가격·배송비 상한(S-08), Refresh Token 로그인 묶음과 재사용 탐지(S-06), 데모 데이터 초기화를 삭제 원칙의 유일한 예외로 명시(S-10) (설계 재검토 1차). Toss 시각 저장(`payment.approved_at`, `pg_cancel.pg_canceled_at`), `pg_transaction.status` 설명 (Toss 테스트 확인 결과) |
 | 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
+| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1) |
+| 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
 
 ---
 
@@ -218,6 +220,17 @@ UNIQUE KEY uk_seller_active_business_number (active_business_number)
 반려(`REJECTED`)나 탈퇴(`WITHDRAWN`)가 되면 이 컬럼이 `NULL`이 되어 번호가 풀립니다.
 반려된 신청자가 다시 신청하면 같은 행의 상태가 `PENDING`으로 돌아가므로(T-73), 그때 다시 유니크 검사를 받습니다.
 
+**추가 제약** (V3, #7-1)
+
+| 이름 | 규칙 |
+|---|---|
+| `uk_seller_member` | 회원 한 명은 판매자 하나 → `SELLER_ALREADY_APPLIED` |
+| `uk_seller_active_business_number` | 위 생성 컬럼 유니크 → `BUSINESS_NUMBER_DUPLICATED` |
+| `ck_seller_status` | 상태는 `PENDING`, `APPROVED`, `REJECTED`, `STOPPED`, `WITHDRAWN`만 |
+| `ck_seller_business_number` | 숫자 정확히 10자리 (`REGEXP_LIKE`) |
+| `ck_seller_reject_reason` | `REJECTED`면 사유가 있고 공백만이 아님 |
+| `ck_seller_approved_at` | `APPROVED`, `STOPPED`면 `approved_at`이 있음 |
+
 ### seller_account (P1)
 
 계좌를 바꿀 때 기존 행을 고치지 않고 새 행을 추가합니다. 언제 어떤 계좌였는지 남기기 위해서입니다.
@@ -233,8 +246,8 @@ UNIQUE KEY uk_seller_active_business_number (active_business_number)
 | active_flag | TINYINT | NULL | 현재 계좌면 `1`, 이전 계좌면 `NULL` |
 | created_at | DATETIME | NOT NULL | |
 
-**제약**: `UNIQUE (seller_id, active_flag)`
-MySQL의 유니크 제약은 `NULL`을 중복으로 보지 않습니다. 그래서 이전 계좌(`NULL`)는 여러 개여도 되고, 현재 계좌(`1`)는 판매자마다 하나만 있게 DB가 막습니다.
+**제약**: `uk_seller_account_active (seller_id, active_flag)`, `ck_seller_account_active_flag` (`1`과 `NULL`만. `0`이면 이전 계좌끼리 유니크에 걸림),
+`ck_seller_account_enc_length` (암호문 30바이트 이상. 암호화를 깜빡하고 원문을 넣으면 막힘)
 
 ---
 
@@ -931,4 +944,6 @@ NFR-INT-02~04의 정합성 점검 쿼리는 이 테이블들을 기준으로 확
 | 미수금은 언제 갱신하나 | 저장하지 않고 계산 | POL-22, "미수금 계산" |
 | 로그인 방식 | 카카오(P1), 데모 계정(P1), 일반 회원가입(P2) | `member`, FR-AUTH |
 | 로그인 정보를 별도 테이블로 나눌지 | 나누지 않고 `member`에 두고 CHECK 제약으로 규칙을 지킴 | `member` |
-| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1) |
+| 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
+| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1), `expires_at`: 재발급한 토큰도 그때부터 14일 (사용할 때마다 연장, #6 6-4) |
+| 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
