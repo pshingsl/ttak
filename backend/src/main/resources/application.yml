@@ -14,6 +14,13 @@ spring:
     hikari:
       maximum-pool-size: 10
 
+    # 이미지 업로드 크기 (S-03 1번). 서비스에서도 한 번 더 검사한다 (ttak.image.max-size)
+    # max-request-size가 조금 더 큰 이유: 요청에는 파일 말고도 경계 문자열 같은 부분이 붙는다
+    servlet:
+      multipart:
+        max-file-size: 5MB
+        max-request-size: 6MB
+
   # 테이블은 Flyway 파일로만 만듦
   flyway:
     enabled: true
@@ -60,6 +67,12 @@ server:
   #   그래서 배포 때 8080 포트를 밖에 열지 않는다 (#13 메모).
   forward-headers-strategy: native
 
+  tomcat:
+    # 크기 초과로 거부한 요청의 남은 본문을 Tomcat이 얼마까지 읽고 버릴지.
+    # 기본 2MB라서, 6MB 파일을 보내면 Tomcat이 연결을 끊어 화면은 400 대신 "연결 끊김"을 받는다.
+    # 업로드 상한(6MB)보다 넉넉하게 두어, 크기 초과도 정상적인 400 응답으로 받게 한다.
+    max-swallow-size: 10MB
+
 ttak:
   # 정책 숫자: 코드에 직접 쓰지 않고 여기서 받음 (conventions.md 16장)
   policy:
@@ -92,6 +105,13 @@ ttak:
     # "빠뜨리면 안전한 쪽"이 기본값이어야 한다.
     cookie-secure: true
 
+  # 상품 이미지 (S-03, 8-2)
+  image:
+    # 저장 폴더. 경로는 비밀이 아니라 기본값을 둔다. 배포 서버는 Docker 볼륨 경로로 덮어쓴다 (#13)
+    storage-dir: ${IMAGE_STORAGE_DIR:./data/images}
+    max-size: 5MB                 # S-03 1번. spring.servlet.multipart.max-file-size와 같게
+    url-prefix: /images/          # 화면에 보내는 주소의 앞부분. 저장소를 바꾸면 여기만 바꾼다
+
   # 첫 관리자 계정 (FR-AUTH-04, conventions.md 16장). 비밀값이지만 빈 기본값을 둔다: 비어 있으면 만들지 않고 넘어감
   admin:
     login-id: ${ADMIN_LOGIN_ID:}
@@ -107,3 +127,5 @@ ttak:
     active-key-version: 1
     keys:
       1: ${ACCOUNT_ENCRYPTION_KEY_V1}
+
+

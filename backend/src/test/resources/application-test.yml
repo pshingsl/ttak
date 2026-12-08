@@ -32,3 +32,7 @@ ttak:
     active-key-version: 1
     keys:
       1: dGVzdC1vbmx5LWFjY291bnQta2V5LXYxLTAwMDAwMDA=
+
+  # 테스트가 올린 이미지는 build 폴더에 둔다 (gradlew clean으로 같이 지워지고, Git에 올라가지 않음)
+  image:
+    storage-dir: build/test-images

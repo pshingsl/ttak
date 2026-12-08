@@ -27,7 +27,8 @@ public class SecurityConfig {
             "/api/products/*",
             "/api/categories",
             "/api/auth/login-ids/*/exists",
-            "/actuator/health"
+            "/actuator/health",
+            "/images/**"
     };
 
     /** 로그인 없이 부를 수 있는 POST (api.md 1.1).*/

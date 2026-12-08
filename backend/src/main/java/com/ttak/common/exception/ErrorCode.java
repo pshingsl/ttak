@@ -15,6 +15,8 @@ public enum ErrorCode {
 
     // 공통
     INVALID_INPUT(400, "입력값이 올바르지 않습니다"),
+    IMAGE_TOO_LARGE(400, "이미지 파일이 너무 큽니다"),
+    IMAGE_TYPE_NOT_ALLOWED(400, "JPEG, PNG, WebP 이미지만 올릴 수 있습니다"),
     UNAUTHORIZED(401, "로그인이 필요합니다"),
     REFRESH_TOKEN_INVALID(401, "다시 로그인해 주세요"),
     INVALID_CREDENTIALS(401, "아이디 또는 비밀번호가 올바르지 않습니다"),

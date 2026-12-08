@@ -19,6 +19,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -184,6 +187,31 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception e, HttpServletRequest request) {
         log.error("{} {} -> 처리하지 못한 예외", request.getMethod(), request.getRequestURI(), e);
         return respond(ErrorCode.INTERNAL_ERROR);
+    }
+
+    /**
+     * 업로드 크기 초과 (S-03 1번). spring.servlet.multipart.max-file-size를 넘으면
+     * 컨트롤러에 오기 전 요청을 읽는 단계에서 난다. 업로드 API가 이미지뿐이라 IMAGE_TOO_LARGE로 바꾼다.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException e,
+                                                                 HttpServletRequest request) {
+        log.info("{} {} -> 업로드 크기 초과", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.IMAGE_TOO_LARGE);
+    }
+
+    /** multipart 요청에 file 부분이 없음. 어느 칸이 빠졌는지 fields로 알려준다 */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException e,
+                                                               HttpServletRequest request) {
+        return invalidInput(List.of(new FieldErrorResponse(e.getRequestPartName(), "필수 값입니다")), request);
+    }
+
+    /** multipart가 아닌 요청을 multipart 주소로 보냄, 또는 깨진 multipart 본문 */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipart(MultipartException e, HttpServletRequest request) {
+        log.info("{} {} -> multipart 요청 오류", request.getMethod(), request.getRequestURI());
+        return respond(ErrorCode.INVALID_INPUT);
     }
 
     static String constraintName(String message) {
