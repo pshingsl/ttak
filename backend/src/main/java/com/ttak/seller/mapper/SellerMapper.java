@@ -48,4 +48,7 @@ public interface SellerMapper {
                                                               @Param("offset") long offset);
 
     long countByStatus(@Param("status") SellerStatus status);
+
+    /** 판매자 ID로 찾는다. 인터셉터가 확인한 sellerId로 판매자 정보를 읽을 때 */
+    Optional<Seller> findById(@Param("sellerId") long sellerId);
 }
