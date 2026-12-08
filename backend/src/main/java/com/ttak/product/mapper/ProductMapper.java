@@ -3,6 +3,7 @@ package com.ttak.product.mapper;
 import com.ttak.common.money.Money;
 import com.ttak.product.domain.Product;
 import com.ttak.product.domain.ProductStatus;
+import com.ttak.product.dto.PublicProductRow;
 import com.ttak.product.dto.SellerProductRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -45,4 +46,19 @@ public interface ProductMapper {
 
     /** 내 상품이고 삭제되지 않았으면 상태 (ON_SALE, STOPPED). 아니면 빈 값 */
     Optional<String> findMyProductStatus(@Param("productId") long productId, @Param("sellerId") long sellerId);
+
+    /**
+     * 공개 상품 목록 (api.md 4.6). 판매 중 + 승인된 판매자만.
+     * @param categoryId null이면 전체
+     * @param keyword    LikeEscaper로 이스케이프한 검색어. null이면 검색 안 함
+     */
+    List<PublicProductRow> findPublicProducts(@Param("categoryId") Long categoryId,
+                                              @Param("keyword") String keyword,
+                                              @Param("size") int size,
+                                              @Param("offset") long offset);
+
+    long countPublicProducts(@Param("categoryId") Long categoryId, @Param("keyword") String keyword);
+
+    /** 공개 상품 상세 (api.md 4.6-1). 목록과 같은 조건 */
+    Optional<PublicProductRow> findPublicProduct(@Param("productId") long productId);
 }
