@@ -231,6 +231,7 @@ settlement.confirm();
 - `Money`, `FeeRate` 컬럼은 `resultMap`에 `typeHandler`를 따로 적지 않습니다.
   `mybatis.type-handlers-package`로 등록한 핸들러가 자동으로 변환합니다 (3장).
 - 상태를 바꾸는 UPDATE는 **현재 상태를 조건에 넣고**, 바뀐 행 수를 확인합니다. (POL-12, POL-29)
+- 1차 캐시는 SQL 한 번 범위(`local-cache-scope: statement`)로 둡니다. 한 트랜잭션에서 같은 행을 다시 읽어 확인하는 코드가 예전 값을 믿지 않게 하기 위해서입니다 (7-5 트러블슈팅).
 
 ```xml
 <update id="confirm">
@@ -301,7 +302,7 @@ if (!schedule.isBookingOpen()) {
 
 ```json
 { "success": true, "data": { }, "error": null }
-{ "success": false, "data": null, "error": { "code": "SELLER_NOT_APPROVED", "message": "승인되지 않은 판매자입니다" } }
+{ "success": false, "data": null, "error": { "code": "SELLER_NOT_APPROVED", "message": "승인된 판매자만 이용할 수 있습니다" } }
 ```
 
 - 요청 DTO는 `@Valid`로 검증합니다. **엔티티나 도메인 객체를 요청·응답에 그대로 쓰지 않습니다.** 변환은 서비스에서 합니다 (1장).
@@ -330,6 +331,22 @@ if (!schedule.isBookingOpen()) {
 | 문자열 | DB 컬럼 길이와 같게 | 컬럼 길이를 넘으면 DB 오류(500)가 나고 오류 메시지에 입력값이 섞임 (10장 L-2). 그 전에 400으로 막음 |
 | 조회 기간 (`from`~`to`) | 최대 1년 | 누적 정산 항목 1,000만 건에서 무거운 조회 방지 |
 | 페이지 크기 | 최대 100 | API 1.5 |
+
+---
+
+### 판매자 API 권한 (A-01, 7-5)
+
+권한은 두 층으로 확인합니다.
+
+| 층 | 어디서 | 무엇을 | 실패 |
+|---|---|---|---|
+| 1층 | `SecurityConfig` | 토큰으로 알 수 있는 것: 회원인가, 관리자인가 | 401, 403 `FORBIDDEN` |
+| 2층 | `SellerAccessInterceptor` | DB를 봐야 아는 것: 승인된 판매자인가 | 403 `SELLER_NOT_APPROVED` |
+
+- **판매자 API는 반드시 `/api/seller/**` 아래에 만듭니다.** 이 경로에만 2층 확인이 걸립니다.
+- 컨트롤러는 `@CurrentSeller long sellerId`로 확인된 판매자 ID를 받습니다. 경로 밖에서 쓰면 500이 나서 실수가 바로 드러납니다.
+- 판매자 API의 서비스는 `memberId`가 아니라 `sellerId`를 받습니다. 서비스 안에서 판매자 여부를 다시 확인하지 않습니다.
+- 판매자 신청(`/api/seller-applications`)은 아직 판매자가 아닌 회원이 쓰므로 이 경로 밖에 둡니다.
 
 ---
 
@@ -1212,3 +1229,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 2.8 | 2026-12-08 | 16장: 관리자 계정은 서버 시작 때 환경변수로 생성, 비밀번호 변경 절차(P1) (#6 6-5c) |
 | 2.9 | 2026-12-08 | 20장: AAD, 키 버전 범위, 실패 처리, `AccountNumber` 값 객체, 키 별도 보관 (#7 7-2) |
 | 3.0 | 2026-12-08 | 16장: 관리자 비밀번호는 `.env`가 기준, 다르면 시작할 때 맞춤 (작업 기록 외래 키로 "지우고 재시작" 불가) (#7 7-4) |
+| 3.1 | 2026-12-08 | 9장: 판매자 API 권한 두 층(Security + 인터셉터), `/api/seller/**` 경로 규칙, `@CurrentSeller` (#7 7-5) |

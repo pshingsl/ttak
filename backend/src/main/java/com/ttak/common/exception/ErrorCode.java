@@ -20,6 +20,7 @@ public enum ErrorCode {
     INVALID_CREDENTIALS(401, "아이디 또는 비밀번호가 올바르지 않습니다"),
     MEMBER_WITHDRAWN(401, "탈퇴한 회원입니다"),
     FORBIDDEN(403, "권한이 없습니다"),
+    SELLER_NOT_APPROVED(403, "승인된 판매자만 이용할 수 있습니다"),
     NOT_FOUND(404, "요청한 주소를 찾을 수 없습니다"),
     SELLER_NOT_FOUND(404, "판매자 정보를 찾을 수 없습니다"),
     METHOD_NOT_ALLOWED(405, "지원하지 않는 요청 방식입니다"),

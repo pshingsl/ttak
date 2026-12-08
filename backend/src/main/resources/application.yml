@@ -33,6 +33,12 @@ mybatis:
   type-handlers-package: com.ttak.common.mybatis
   configuration:
     map-underscore-to-camel-case: true
+    # 1차 캐시를 SQL 한 번 범위로 줄인다 (기본값 SESSION).
+    # SESSION이면 한 트랜잭션 안에서 같은 SQL을 다시 부를 때 DB에 가지 않고 앞의 결과를 돌려준다.
+    # 그 사이 다른 트랜잭션이나 JdbcTemplate이 바꾼 값을 못 봐서, "다시 읽어 확인"하는 코드가 예전 값을 믿게 된다.
+    # 정산·지급은 다시 읽기가 안전장치라 꺼 둔다. 트랜잭션은 Spring이 관리하므로 MyBatis 캐시가 필요 없다.
+    # (7-5에서 발견: 판매 중지로 바꿨는데 인터셉터가 캐시된 APPROVED를 읽음)
+    local-cache-scope: statement
 
 management:
   endpoints:

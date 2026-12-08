@@ -127,4 +127,10 @@
         SELECT COUNT(*) FROM seller WHERE status = #{status}
     </select>
 
+    <select id="findById" resultMap="sellerMap">
+        SELECT <include refid="sellerColumns"/>
+        FROM seller
+        WHERE seller_id = #{sellerId}
+    </select>
+
 </mapper>
