@@ -16,7 +16,8 @@ public record TokenResponse(String accessToken, long expiresIn, MemberSummary me
     /**
      * 화면에 필요한 회원 정보만 담는다. Member를 그대로 쓰지 않는다 (conventions.md 9장, passwordHash 노출 방지).
      *
-     * 판매자 여부(isSeller)는 #7에서 seller 테이블을 만들 때 추가한다 (api.md 4.1에는 이미 있음).
+     * 판매자 여부는 넣지 않는다. 화면은 로그인 직후 GET /api/me로 받는다 (7-6).
+     * 두 곳에서 주면 값이 어긋날 수 있고, 로그인(auth)이 판매자(seller) 테이블을 알게 된다.
      */
     public record MemberSummary(long memberId, String nickname) {
     }

@@ -21,6 +21,7 @@
 | 1.2 | 2026-12-08 | 4.3: 하이픈·공백 제거, 사업자번호 형식 오류는 `INVALID_INPUT`으로 (`INVALID_BUSINESS_NUMBER` 삭제), 재신청 설명. 4.3-1 내 신청 상태 추가 (#7 7-3) |
 | 1.3 | 2026-12-08 | 4.4-1 관리자 신청 목록 추가, 4.4 동시 처리·작업 기록 값·사유 규칙, 4.1 요청 수 제한에 판매자 신청 POST 추가 (#7 7-4). 5장에서 `INVALID_BUSINESS_NUMBER` 삭제(1.2에서 빠짐), 1.1 공개 API 표에 로그아웃 추가(1.1에서 빠짐), 4.1 예시 아이디를 `demobuyer`로 |
 | 1.4 | 2026-12-08 | 4.3-2 판매자 정보 추가. `/api/seller/**`는 요청마다 DB에서 승인 여부 확인 (#7 7-5) |
+| 1.5 | 2026-12-08 | 4.2-1 `/api/me`에 `isSeller`(승인된 판매자만 true), `sellerStatus` 추가. 4.1 로그인 응답에서 `isSeller` 제외 (판매자 여부는 `/api/me` 한 곳에서) (#7 7-6) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -92,7 +93,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
   "data": null,
   "error": {
     "code": "SELLER_NOT_APPROVED",
-    "message": "승인되지 않은 판매자입니다",
+    "message": "승인된 판매자만 이용할 수 있습니다",
     "fields": null
   }
 }
@@ -364,7 +365,7 @@ POST /api/admin/batch-jobs/settlementFirstConfirmJob/runs
   "data": {
     "accessToken": "eyJhbGciOi...",
     "expiresIn": 1800,
-    "member": { "memberId": 1, "nickname": "데모구매자", "isSeller": false }
+    "member": { "memberId": 1, "nickname": "데모구매자" }
   },
   "error": null
 }
@@ -376,7 +377,7 @@ POST /api/admin/batch-jobs/settlementFirstConfirmJob/runs
 Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=1209600
 ```
 
-- `member.isSeller`는 #7에서 판매자 테이블을 만들 때 추가합니다. 그 전까지 응답에는 `memberId`, `nickname`만 있습니다.
+- 판매자 여부는 로그인 응답에 넣지 않습니다. 화면은 로그인 직후 `GET /api/me`로 받습니다 (4.2-1). 판매자 여부를 한 곳에서만 주어 값이 어긋나지 않게 하기 위해서입니다.
 - 쿠키의 `Secure`는 배포 서버에서만 붙습니다. 로컬은 http라 `application-local.yml`에서 끕니다 (`ttak.refresh-token.cookie-secure`).
 
 | 에러 코드 | 상태 | 경우 |
@@ -473,9 +474,15 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 응답 `200`
 
 ```json
-{
+ {
   "success": true,
-  "data": { "memberId": 1, "loginId": "demobuyer", "nickname": "데모구매자" },
+  "data": {
+    "memberId": 1,
+    "loginId": "demobuyer",
+    "nickname": "데모구매자",
+    "isSeller": false,
+    "sellerStatus": "PENDING"
+  },
   "error": null
 }
 ```
@@ -483,11 +490,11 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 | 필드 | 설명 |
 |---|---|
 | `loginId` | 아이디로 가입한 회원의 아이디. 카카오로 가입한 회원(P2)은 `null` |
+| `isSeller` | **승인된 판매자일 때만 `true`.** `/api/seller/**`를 쓸 수 있는 조건과 같습니다 |
+| `sellerStatus` | 판매자 상태(`PENDING`, `APPROVED`, `REJECTED`...). 신청한 적 없으면 `null` |
 
-- 회원 ID는 토큰에서 꺼냅니다. URL로 받지 않아서 남의 정보를 요청할 수 없습니다 (NFR-SEC-03).
-- 토큰이 살아 있어도 매번 DB에서 회원 상태를 확인합니다. 탈퇴한 회원은 `MEMBER_WITHDRAWN`입니다.
-- `isSeller`, `sellerStatus`는 #7에서 판매자 테이블을 만들 때 추가합니다 (1.2).
-- 비밀번호 해시, 회원 상태, 마지막 로그인 시각은 넣지 않습니다.
+- 화면은 `isSeller`로 판매자 메뉴를, `sellerStatus`로 "판매자 신청 / 승인 대기 / 다시 신청" 안내를 정합니다.
+- 판매자 API가 `SELLER_NOT_APPROVED`(403)를 주면 상태가 바뀐 것이니 이 API를 다시 부릅니다.
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
