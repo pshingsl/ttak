@@ -19,6 +19,7 @@
 | 1.0 | 2026-12-07 | 4.1-1: 비밀번호는 ASCII만 (BCrypt 72바이트 제한), 4.1-2: 아이디 규칙에 안 맞으면 400 (#6 6-3b) |
 | 1.1 | 2026-12-08 | 로그아웃은 로그인 없이 부를 수 있게 바꿈 (0.9 결정 뒤집음, Access Token이 만료된 뒤에도 로그아웃할 수 있게, #6 6-5a), 4.1 로그인 시도 제한·IP별 요청 수 제한 상세 (#6 6-5b), 4.2-1 내 정보(`/api/me`) 상세 추가, 3.1 카카오 로그인 P2로 (#6 6-7) |
 | 1.2 | 2026-12-08 | 4.3: 하이픈·공백 제거, 사업자번호 형식 오류는 `INVALID_INPUT`으로 (`INVALID_BUSINESS_NUMBER` 삭제), 재신청 설명. 4.3-1 내 신청 상태 추가 (#7 7-3) |
+| 1.3 | 2026-12-08 | 4.4-1 관리자 신청 목록 추가, 4.4 동시 처리·작업 기록 값·사유 규칙, 4.1 요청 수 제한에 판매자 신청 POST 추가 (#7 7-4). 5장에서 `INVALID_BUSINESS_NUMBER` 삭제(1.2에서 빠짐), 1.1 공개 API 표에 로그아웃 추가(1.1에서 빠짐), 4.1 예시 아이디를 `demobuyer`로 |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -50,7 +51,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
 | 메서드 | 경로 |
 |---|---|
 | GET | `/api/products`, `/api/products/{productId}`, `/api/categories` |
-| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/admin/login`, `/api/auth/signup` |
+| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`, `/api/auth/admin/login`, `/api/auth/signup` |
 | GET | `/api/auth/login-ids/{loginId}/exists` |
 
 - 공개 API 목록은 `SecurityConfig` **한 곳에서만** 관리합니다. JWT 필터 같은 다른 곳에 제외 경로를 따로 두지 않습니다.
@@ -349,7 +350,7 @@ POST /api/admin/batch-jobs/settlementFirstConfirmJob/runs
 
 ```json
 {
-  "loginId": "demo_buyer",
+  "loginId": "demobuyer",
   "password": "Demo1234!"
 }
 ```
@@ -393,6 +394,7 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 - 실패 기록은 서버 메모리에 둡니다 (서버 1대). 재시작하면 지워지는 것은 받아들입니다.
 - IP는 Caddy가 붙여준 `X-Forwarded-For`의 값만 믿습니다. 요청자가 직접 넣은 값을 믿으면 IP를 바꿔가며 제한을 피할 수 있습니다.
 - **IP별 요청 수 제한의 대상**: `/api/auth/**` 전부(로그인, 회원가입, 아이디 확인, 재발급, 로그아웃, 관리자 로그인)와 카카오 로그인 시작(`/oauth2/authorization/**`). 모두 한 통에서 셉니다.
+- 판매자 신청 `POST /api/seller-applications`도 같은 통에서 셉니다 (사업자번호 선점 반복 방지, 7-3). 내 신청 상태 조회(GET)는 제한하지 않습니다.
 - 막히면 응답 헤더 `Retry-After`에 몇 초 뒤 다시 시도하면 되는지 담습니다.
 - IP는 `server.forward-headers-strategy: native`로 Tomcat이 판단합니다. 사설 IP(Docker 안의 Caddy)에서 온 `X-Forwarded-For`만 믿습니다.
 
@@ -580,13 +582,37 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 | `SELLER_NOT_PENDING` | 409 | 승인 대기 상태가 아님 |
 
 반려(`POST .../reject`)는 요청 본문에 사유가 반드시 있어야 합니다. `{ "reason": "사업자번호와 상호가 일치하지 않음" }`
-사유는 `seller.reject_reason`에 저장하고, 신청자는 `GET /api/seller-applications/me`의 `rejectReason`으로 봅니다. 사유가 비어 있으면 400입니다. 반려된 신청자는 `POST /api/seller-applications`로 다시 신청할 수 있습니다. (FR-SEL-08)
+사유는 `seller.reject_reason`에 저장하고, 신청자는 `GET /api/seller-applications/me`의 `rejectReason`으로 봅니다. 사유가 비어 있거나 공백만 있으면 400입니다. 500자까지이고, 앞뒤 공백은 지웁니다. 반려된 신청자는 `POST /api/seller-applications`로 다시 신청할 수 있습니다. (FR-SEL-08)
+
+두 관리자가 동시에 승인·반려하면 먼저 처리된 하나만 성공하고, 나머지는 `SELLER_NOT_PENDING`(409)입니다. 작업 기록도 성공한 하나만 남습니다.
+작업 기록의 변경 전·후 값에는 상태(`{"status": ...}`)만 담습니다. 계좌 정보는 담지 않습니다.
+
+### 4.4-1 관리자: 판매자 신청 목록
+
+`GET /api/admin/seller-applications?status=PENDING&page=0&size=20` · 관리자 · FR-SEL-03
+
+- `status` 기본값은 `PENDING`. 신청(재신청 포함) 시각이 오래된 것부터 (먼저 신청한 사람을 먼저 처리).
+- 계좌번호는 관리자에게도 가린 값만 보여줍니다 (POL-37).
+
+```json
+"data": {
+  "content": [
+    {
+      "sellerId": 10, "memberId": 1, "status": "PENDING",
+      "businessNumber": "0000000000", "businessName": "테스트공방",
+      "bankCode": "004", "accountNumberMasked": "000-***-***123", "accountHolder": "홍길동",
+      "rejectReason": null, "appliedAt": "2026-12-08T10:00:00"
+    }
+  ],
+  "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
+}
+```
 
 ### 4.5 상품 등록
 
 `POST /api/seller/products` · 승인된 판매자 · FR-PRD-01
 
-이미지는 먼저 `POST /seller/product-images`로 올려서 `imageId`를 받은 뒤, 그 값을 넣어 상품을 등록합니다. (4.5-1)
+이미지는 먼저 `POST /api/seller/product-images`로 올려서 `imageId`를 받은 뒤, 그 값을 넣어 상품을 등록합니다. (4.5-1)
 `imageId`는 **내가 올렸고 아직 어떤 상품에도 쓰지 않은 이미지**여야 합니다. (ERD `product_image`, E-04)
 
 요청
@@ -1021,7 +1047,6 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `ORDER_ITEM_NOT_FOUND` | 404 | |
 | `SETTLEMENT_NOT_FOUND` | 404 | |
 | `PAYOUT_NOT_FOUND` | 404 | |
-| `INVALID_BUSINESS_NUMBER` | 400 | |
 | `FEE_RATE_INVALID` | 400 | |
 | `SELLER_ALREADY_APPLIED` | 409 | |
 | `BUSINESS_NUMBER_DUPLICATED` | 409 | |

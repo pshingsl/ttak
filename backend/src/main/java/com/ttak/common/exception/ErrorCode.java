@@ -26,6 +26,7 @@ public enum ErrorCode {
     LOGIN_ID_DUPLICATED(409, "이미 사용 중인 아이디입니다"),
     SELLER_ALREADY_APPLIED(409, "이미 판매자 신청을 했습니다"),
     BUSINESS_NUMBER_DUPLICATED(409, "이미 다른 판매자가 사용 중인 사업자번호입니다"),
+    SELLER_NOT_PENDING(409, "승인 대기 중인 신청이 아닙니다"),
     TOO_MANY_LOGIN_ATTEMPTS(429, "로그인 실패가 많아 잠시 막혔습니다. 잠시 후 다시 시도해 주세요"),
     TOO_MANY_REQUESTS(429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요"),
     INTERNAL_ERROR(500, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요");

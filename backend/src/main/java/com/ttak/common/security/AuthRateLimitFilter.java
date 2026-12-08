@@ -43,6 +43,7 @@ import java.util.concurrent.TimeUnit;
  * [@Component가 아닌 이유] JwtAuthenticationFilter와 같다 (두 번 실행 방지). SecurityConfig에서 new로 만든다.
  *
  * [순서] JWT 필터보다 앞에 둔다. 막을 요청이면 토큰 검사(서명 계산)도 하지 않고 바로 돌려보낸다.
+ * 그리고 판매자 신청 POST /api/seller-applications (선점 반복 방지, 7-3 약점 1)
  */
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
@@ -54,6 +55,15 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private final int requestsPerMinute;
     private final TimeMeter timeMeter;
     private final HandlerExceptionResolver exceptionResolver;
+
+    /**
+     * 인증 API 말고 요청 수를 제한하는 것: 판매자 신청 (7-3 약점 1).
+     * 회원가입이 공개라서, 계정을 계속 만들며 남의 사업자번호로 신청을 반복할 수 있다(선점 반복).
+     * BUSINESS_NUMBER_DUPLICATED 응답으로 "이 번호가 판매자인지" 알아내는 조회도 이걸로 속도를 늦춘다.
+     * POST만 막는다. 내 신청 상태 조회(GET /me)는 화면이 자주 부를 수 있고, 위험한 작업이 아니다.
+     * 인증 API와 같은 IP 통을 같이 쓴다 (통을 IP당 하나만 두는 게 단순하고, 정상 사용자는 1분에 20번을 넘지 않는다).
+     */
+    private static final String SELLER_APPLICATION_URI = "/api/seller-applications";
 
     public AuthRateLimitFilter(AuthLimitProperties properties, Clock clock, HandlerExceptionResolver exceptionResolver) {
         this.requestsPerMinute = properties.requestsPerMinute();
@@ -75,7 +85,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                 return false;
             }
         }
-        return true;
+        // 판매자 신청은 POST만, 경로가 정확히 같을 때만
+        boolean isSellerApplication = "POST".equals(request.getMethod()) && SELLER_APPLICATION_URI.equals(uri);
+        return !isSellerApplication;
     }
 
     @Override

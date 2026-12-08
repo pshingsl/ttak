@@ -24,4 +24,10 @@
         WHERE login_id = #{loginId}
     </select>
 
+    <update id="updatePasswordHash">
+        UPDATE admin
+        SET password_hash = #{passwordHash}
+        WHERE admin_id = #{adminId}
+    </update>
+
 </mapper>
