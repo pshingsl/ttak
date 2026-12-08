@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * GET /api/me를 Security, JWT 필터, DB까지 모두 거쳐서 확인한다.
- *
+ * <p>
  * 토큰은 로그인 API로 받지 않고 JwtProvider로 바로 만든다.
  * 이 테스트가 보려는 것은 /api/me이고, 로그인은 AuthControllerLoginTest가 이미 확인한다.
  * (로그인을 거치면 로그인 시도 제한 같은 다른 기능이 이 테스트 결과에 끼어든다)
@@ -40,10 +40,14 @@ class MemberControllerTest {
 
     private static final String LOGIN_ID = "metest01";
 
-    @Autowired private WebApplicationContext context;
-    @Autowired private SignupService signupService;
-    @Autowired private JwtProvider jwtProvider;
-    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    private SignupService signupService;
+    @Autowired
+    private JwtProvider jwtProvider;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private MockMvc mockMvc;
     private long memberId;
@@ -61,7 +65,9 @@ class MemberControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.memberId").value(memberId))
                 .andExpect(jsonPath("$.data.loginId").value(LOGIN_ID))
-                .andExpect(jsonPath("$.data.nickname").value("내정보테스트"));
+                .andExpect(jsonPath("$.data.nickname").value("내정보테스트"))
+                .andExpect(jsonPath("$.data.isSeller").value(false))
+                .andExpect(jsonPath("$.data.sellerStatus").doesNotExist());
     }
 
     @Test
@@ -72,7 +78,9 @@ class MemberControllerTest {
         // 1) 필드 목록을 정확히 고정한다. Member를 그대로 돌려주는 실수를 하면 passwordHash, status 등이 늘어나서 여기서 걸린다.
         //    #7에서 isSeller를 추가할 때 이 줄도 같이 고쳐야 한다 (일부러: 응답 필드 추가를 의식하게)
         Map<String, Object> data = JsonPath.read(body, "$.data");
-        assertThat(data).containsOnlyKeys("memberId", "loginId", "nickname");
+        //    7-6에서 isSeller, sellerStatus를 추가했다 (A-01). 필드를 더 늘릴 때도 이 줄을 같이 고친다
+        assertThat(data).containsOnlyKeys("memberId", "loginId", "nickname", "isSeller", "sellerStatus");
+
 
         // 2) 혹시 필드 이름이 바뀌어 들어가도 잡히게, 본문 전체에서 BCrypt 해시의 시작 문자열을 찾는다
         assertThat(body).doesNotContain("$2a$", "passwordHash");
