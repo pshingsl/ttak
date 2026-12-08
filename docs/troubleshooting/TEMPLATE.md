@@ -38,11 +38,55 @@
 
 재발을 막기 위해 추가한 테스트가 있으면 적습니다.
 
+# 판매 중지했는데 판매자 API가 계속 통과함: MyBatis 1차 캐시
+
+- 날짜: 2026-12-08
+- 관련: A-01, S-05, 이슈 #7 (7-5)
+
+## 문제 상황
+
+`SellerProfileControllerTest.stopTakesEffectImmediately`가 실패했다.
+판매자를 승인한 뒤 판매자 API를 한 번 부르고(200), DB에서 판매 중지(`STOPPED`)로 바꾼 다음 같은 토큰으로 다시 부르면 403이어야 하는데 200이 나왔다.
+
+## 원인
+
+### 처음 생각한 원인
+
+인터셉터가 상태를 잘못 비교하거나, 인터셉터가 경로에 걸리지 않는다고 의심했다.
+
+### 확인한 방법
+
+- 승인 테스트(`approvalTakesEffectWithoutNewToken`)는 통과: 인터셉터는 걸리고 비교도 맞다.
+- 두 테스트의 차이: 승인은 MyBatis UPDATE(`sellerReviewService.approve`), 판매 중지는 `JdbcTemplate`으로 바꿨다.
+
+### 실제 원인
+
+`@Transactional` 테스트는 테스트 전체가 MyBatis 세션 하나를 쓴다.
+MyBatis 1차 캐시(기본 `SESSION`)는 같은 세션에서 같은 SQL·같은 값으로 다시 조회하면 DB에 가지 않고 앞의 결과를 돌려준다.
+MyBatis로 UPDATE하면 캐시가 지워지지만, `JdbcTemplate`의 변경은 MyBatis가 모르므로 캐시가 남아 예전 `APPROVED`를 읽었다.
+
+## 해결 과정
+
+```yaml
+mybatis:
+  configuration:
+    local-cache-scope: statement   # 기본값 session
+```
+
+트랜잭션은 Spring이 관리하므로 MyBatis가 결과를 따로 들고 있을 필요가 없다.
+테스트는 고치지 않았다. 이 설정이 빠지면 다시 실패해서 설정을 지켜 준다.
+
+## 결과
+
+| 지표 | 이전 | 이후 |
+|---|---|---|
+| 판매 중지 후 같은 토큰으로 판매자 API | 200 | 403 `SELLER_NOT_APPROVED` |
+
+## 남은 것
+
+**운영에서도 같은 위험이 있었다.** 한 트랜잭션 안에서 같은 행을 다시 읽어 확인하는 코드(지급 직전 상태 재확인 등)가 다른 트랜잭션의 변경을 못 보고 예전 값을 믿을 수 있었다.
+설정으로 막았지만, 정산·지급에서 "다시 읽어 확인"하는 곳은 `FOR UPDATE`나 조건부 UPDATE로 확인하는 것을 원칙으로 한다.
+
 ## 남은 것
 
 아직 해결하지 못한 부분, 측정 환경의 한계, 다음에 할 일을 적습니다.
-
-- 증상: 판매 중지로 바꿨는데 같은 테스트 안의 다음 요청이 여전히 판매자 API를 통과함
-- 원인: @Transactional 테스트에서 MyBatis 1차 캐시(SESSION)가 앞의 조회 결과를 돌려줌. JdbcTemplate 변경은 캐시를 지우지 않음
-- 위험: 운영에서도 한 트랜잭션에서 같은 행을 다시 읽어 확인하는 코드(지급 등)가 예전 값을 믿게 됨
-- 해결: mybatis.configuration.local-cache-scope=statement. 테스트는 그대로 두어 설정이 빠지면 다시 실패하게 함
