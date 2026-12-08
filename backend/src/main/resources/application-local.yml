@@ -5,3 +5,8 @@ logging:
 ttak:
   policy:
     settlement-cycle: DAILY   # 개발할 때만 매일 정산으로 확인 (POL-14)
+
+  refresh-token:
+    # 로컬은 http://localhost라서 Secure를 끈다. 배포는 application.yml의 true를 그대로 쓴다.
+    # (Chrome은 localhost를 예외로 Secure 쿠키를 받아 주지만, 브라우저마다 달라서 끈다)
+    cookie-secure: false

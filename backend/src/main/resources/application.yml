@@ -44,6 +44,16 @@ server:
   error:
     include-stacktrace: never   # 오류 응답에 내부 정보를 내보내지 않음 (설계 재검토 S-14)
 
+  # 요청한 사람의 진짜 IP를 알아내는 방법 (S-02, api.md 4.1).
+  # 배포 서버에서는 요청이 Caddy(리버스 프록시)를 거쳐 온다. 그러면 서버가 보는 상대방은 항상 Caddy 하나다.
+  # Caddy는 원래 IP를 X-Forwarded-For 헤더에 적어 주는데, native로 두면 Tomcat이 이 헤더를 읽어
+  # request.getRemoteAddr()를 진짜 사용자 IP로 바꿔 준다.
+  # 이게 없으면: 모든 사용자의 IP가 Caddy 하나로 보여서, IP별 요청 제한(1분 20번)이 전체 사용자 합계가 되고
+  #             로그인 실패 잠금도 다른 사람의 실패에 같이 걸린다.
+  # 아무나 보낸 X-Forwarded-For를 믿지는 않는다: Tomcat은 사설 IP(Docker 안의 Caddy)에서 온 헤더만 믿는다.
+  #   그래서 배포 때 8080 포트를 밖에 열지 않는다 (#13 메모).
+  forward-headers-strategy: native
+
 ttak:
   # 정책 숫자: 코드에 직접 쓰지 않고 여기서 받음 (conventions.md 16장)
   policy:
@@ -70,7 +80,11 @@ ttak:
   refresh-token:
     ttl: 14d                     # 유효 기간
     reuse-grace: 10s             # 교체된 토큰이 다시 와도 이 시간 안이면 도난으로 보지 않음 (여러 탭)
-    cookie-secure: false         # 로컬은 http라서. Secure 쿠키는 일부 브라우저가 http에서 저장하지 않음
+    # 쿠키에 Secure를 붙인다: 브라우저가 https 연결에서만 이 쿠키를 보낸다.
+    # 기본값을 true로 두고, http인 로컬만 application-local.yml에서 false로 바꾼다.
+    # 반대로(기본 false, 배포만 true) 하면 배포 설정을 빠뜨렸을 때 조용히 Secure 없이 나간다.
+    # "빠뜨리면 안전한 쪽"이 기본값이어야 한다.
+    cookie-secure: true
 
   # 첫 관리자 계정 (FR-AUTH-04, conventions.md 16장). 비밀값이지만 빈 기본값을 둔다: 비어 있으면 만들지 않고 넘어감
   admin:
