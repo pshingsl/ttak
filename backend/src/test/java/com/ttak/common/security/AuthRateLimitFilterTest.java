@@ -97,6 +97,31 @@ class AuthRateLimitFilterTest {
         }
     }
 
+    @Test
+    @DisplayName("[7-3 약점 1] 판매자 신청 POST도 인증 API와 같은 IP 통을 쓴다")
+    void sellerApplicationPostIsLimited() throws Exception {
+        sendTimes("/api/auth/login", IP, 20);
+
+        assertThat(send("/api/seller-applications", IP).passed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("[7-3 약점 1] 내 신청 상태 조회(GET)는 제한하지 않는다")
+    void sellerApplicationGetIsNotLimited() throws Exception {
+        sendTimes("/api/auth/login", IP, 20);
+
+        assertThat(sendGet("/api/seller-applications/me", IP).passed()).isTrue();
+    }
+
+    private Result sendGet(String uri, String ip) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", uri);
+        request.setRemoteAddr(ip);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+        filter.doFilter(request, response, chain);
+        return new Result(chain.getRequest() != null, response);
+    }
+
     // ---------------------------------------------------------------
 
     private record Result(boolean passed, MockHttpServletResponse response) {

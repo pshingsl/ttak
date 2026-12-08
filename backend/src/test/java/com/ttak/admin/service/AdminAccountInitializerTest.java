@@ -10,7 +10,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
-
+import static org.mockito.ArgumentMatchers.anyLong;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -53,14 +53,33 @@ class AdminAccountInitializerTest {
     }
 
     @Test
-    @DisplayName("[16장] 이미 있으면 아무것도 바꾸지 않는다 (바꾼 비밀번호가 재시작 때 되돌아가지 않게)")
-    void doesNothingWhenExists() {
-        given(adminMapper.findByLoginId("admin01")).willReturn(Optional.of(mock(Admin.class)));
+    @DisplayName("[16장] 이미 있고 비밀번호가 .env와 같으면 아무것도 바꾸지 않는다")
+    void samePasswordIsKept() {
+        Admin admin = mock(Admin.class);
+        given(admin.getPasswordHash()).willReturn("$2a$10$same");
+        given(adminMapper.findByLoginId("admin01")).willReturn(Optional.of(admin));
+        given(passwordEncoder.matches("admin-password-123", "$2a$10$same")).willReturn(true);
 
         initializer(new AdminBootstrapProperties("admin01", "admin-password-123", "관리자")).run(null);
 
+        verify(adminMapper, never()).updatePasswordHash(anyLong(), any());
         verify(adminMapper, never()).insert(any());
-        verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    @DisplayName("[16장, 7-1 약점 1] 이미 있는데 .env 비밀번호와 다르면 .env 값으로 바꾼다")
+    void differentPasswordIsSynced() {
+        Admin admin = mock(Admin.class);
+        given(admin.getAdminId()).willReturn(1L);
+        given(admin.getPasswordHash()).willReturn("$2a$10$old");
+        given(adminMapper.findByLoginId("admin01")).willReturn(Optional.of(admin));
+        given(passwordEncoder.matches("new-password-123", "$2a$10$old")).willReturn(false);
+        given(passwordEncoder.encode("new-password-123")).willReturn("$2a$10$new");
+
+        initializer(new AdminBootstrapProperties("admin01", "new-password-123", "관리자")).run(null);
+
+        verify(adminMapper).updatePasswordHash(1L, "$2a$10$new");
+        verify(adminMapper, never()).insert(any());
     }
 
     private AdminAccountInitializer initializer(AdminBootstrapProperties properties) {

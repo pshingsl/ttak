@@ -1,9 +1,12 @@
 package com.ttak.seller.mapper;
 
 import com.ttak.seller.domain.Seller;
+import com.ttak.seller.domain.SellerStatus;
+import com.ttak.seller.dto.AdminSellerApplicationItem;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /** seller 테이블 SQL. SQL은 resources/mapper/seller/SellerMapper.xml */
@@ -28,4 +31,21 @@ public interface SellerMapper {
                 @Param("businessNumber") String businessNumber,
                 @Param("businessName") String businessName,
                 @Param("now") LocalDateTime now);
+
+    /** 승인 (T-71). 승인 대기일 때만. @return 바뀐 행 수 (0이면 없거나 대기가 아님) */
+    int approve(@Param("sellerId") long sellerId, @Param("adminId") long adminId, @Param("now") LocalDateTime now);
+
+    /** 반려 (T-72). 승인 대기일 때만. @return 바뀐 행 수 */
+    int reject(@Param("sellerId") long sellerId, @Param("adminId") long adminId,
+               @Param("reason") String reason, @Param("now") LocalDateTime now);
+
+    /** 0행일 때 "없음(404)"과 "대기 아님(409)"을 구분하려고 */
+    boolean existsById(@Param("sellerId") long sellerId);
+
+    /** 관리자 신청 목록. 현재 계좌의 가린 값을 함께 읽는다 */
+    List<AdminSellerApplicationItem> findApplicationsByStatus(@Param("status") SellerStatus status,
+                                                              @Param("size") int size,
+                                                              @Param("offset") long offset);
+
+    long countByStatus(@Param("status") SellerStatus status);
 }

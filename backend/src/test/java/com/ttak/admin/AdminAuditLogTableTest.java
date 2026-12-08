@@ -1,6 +1,9 @@
 package com.ttak.admin;
 
 import com.ttak.IntegrationTest;
+import com.ttak.admin.domain.AdminActionType;
+import com.ttak.admin.domain.AdminAuditLog;
+import com.ttak.admin.domain.AuditTargetType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +11,9 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -16,11 +22,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Transactional
 class AdminAuditLogTableTest {
 
-    private static final String NOW = "2026-12-08 10:00:00";
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 8, 10, 0);
     private static final String FAKE_HASH = "$2a$10$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvwxyz012";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+
 
     @Test
     @DisplayName("[POL-36] 변경 전·후 값을 JSON으로 저장하고 다시 읽을 수 있다")
@@ -62,6 +70,35 @@ class AdminAuditLogTableTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("fk_admin_audit_log_admin");
     }
+
+    @Test
+    @DisplayName("[7-1 약점 3] 상태 변경 기록은 status 키 하나만 담는다 (다른 값이 끼어들 수 없음)")
+    void statusChangedHoldsOnlyStatus() {
+        AdminAuditLog log = AdminAuditLog.statusChanged(1L, AdminActionType.SELLER_APPROVE, AuditTargetType.SELLER,
+                10L, "PENDING", "APPROVED", null, NOW);
+
+        assertThat(log.getBeforeValue()).containsOnlyKeys("status").containsEntry("status", "PENDING");
+        assertThat(log.getAfterValue()).containsOnlyKeys("status").containsEntry("status", "APPROVED");
+    }
+
+    @Test
+    @DisplayName("[7-1 약점 3] 만든 뒤에 값을 더 넣을 수 없다")
+    void valuesAreImmutable() {
+        AdminAuditLog log = AdminAuditLog.statusChanged(1L, AdminActionType.SELLER_APPROVE, AuditTargetType.SELLER,
+                10L, "PENDING", "APPROVED", null, NOW);
+
+        assertThatThrownBy(() -> log.getAfterValue().put("accountNumber", "0000000000123"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("[ERD] 사유는 500자까지")
+    void reasonLength() {
+        assertThatThrownBy(() -> AdminAuditLog.statusChanged(1L, AdminActionType.SELLER_REJECT, AuditTargetType.SELLER,
+                10L, "PENDING", "REJECTED", "가".repeat(501), NOW))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
 
     private long insertAdmin() {
         jdbcTemplate.update("""

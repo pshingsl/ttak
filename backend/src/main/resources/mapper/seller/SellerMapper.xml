@@ -56,4 +56,75 @@
         AND status = 'REJECTED'
     </update>
 
+    <!--
+  승인 (T-71). WHERE status = 'PENDING'이 핵심이다.
+  두 관리자가 동시에 승인·반려를 누르면, 먼저 실행된 UPDATE가 행을 잠그고 바꾼다.
+  나중 UPDATE는 잠금이 풀린 뒤 바뀐 상태(APPROVED)를 보고 조건에 맞지 않아 0행 → 서비스가 409.
+  approved_at: 승인 대기에서만 오므로 항상 처음 승인이다 (반려 후 재신청도 승인된 적이 없음)
+-->
+    <update id="approve">
+        UPDATE seller
+        SET status      = 'APPROVED',
+        approved_at = #{now},
+        reviewed_by = #{adminId},
+        reviewed_at = #{now},
+        updated_at  = #{now}
+        WHERE seller_id = #{sellerId}
+        AND status = 'PENDING'
+    </update>
+
+    <!-- 반려 (T-72). 사유는 신청자 화면에 보인다 (GET /api/seller-applications/me). ck_seller_reject_reason이 빈 사유를 막는다 -->
+    <update id="reject">
+        UPDATE seller
+        SET status        = 'REJECTED',
+        reject_reason = #{reason},
+        reviewed_by   = #{adminId},
+        reviewed_at   = #{now},
+        updated_at    = #{now}
+        WHERE seller_id = #{sellerId}
+        AND status = 'PENDING'
+    </update>
+
+    <select id="existsById" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM seller WHERE seller_id = #{sellerId})
+    </select>
+
+    <!--
+      관리자 신청 목록 (api.md 4.4-1).
+      현재 계좌(active_flag = 1)와 JOIN한다. 판매자는 항상 현재 계좌가 하나 있다 (신청 트랜잭션).
+      계좌는 가린 값만 읽는다. 암호문(account_number_enc)은 읽지도 않는다.
+      순서: 신청(재신청 포함) 시각이 오래된 것부터. 먼저 신청한 사람을 먼저 처리하게.
+        같은 시각이면 seller_id로 순서를 고정한다 (쪽을 넘길 때 같은 행이 두 번 나오거나 빠지지 않게).
+      <constructor>: 결과를 record 생성자에 순서대로 넣는다. arg 순서 = record 필드 순서.
+    -->
+    <resultMap id="applicationItemMap" type="com.ttak.seller.dto.AdminSellerApplicationItem">
+        <constructor>
+            <arg column="seller_id"             javaType="_long"/>
+            <arg column="member_id"             javaType="_long"/>
+            <arg column="status"                javaType="string"/>
+            <arg column="business_number"       javaType="string"/>
+            <arg column="business_name"         javaType="string"/>
+            <arg column="bank_code"             javaType="string"/>
+            <arg column="account_number_masked" javaType="string"/>
+            <arg column="account_holder"        javaType="string"/>
+            <arg column="reject_reason"         javaType="string"/>
+            <arg column="updated_at"            javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findApplicationsByStatus" resultMap="applicationItemMap">
+        SELECT s.seller_id, s.member_id, s.status, s.business_number, s.business_name,
+        a.bank_code, a.account_number_masked, a.account_holder,
+        s.reject_reason, s.updated_at
+        FROM seller s
+        JOIN seller_account a ON a.seller_id = s.seller_id AND a.active_flag = 1
+        WHERE s.status = #{status}
+        ORDER BY s.updated_at ASC, s.seller_id ASC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countByStatus" resultType="long">
+        SELECT COUNT(*) FROM seller WHERE status = #{status}
+    </select>
+
 </mapper>
