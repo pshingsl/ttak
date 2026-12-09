@@ -29,6 +29,7 @@
 | 2.0 | 2026-12-08 | 4.5-2 내 상품 목록·수정·판매 중지·삭제 추가. 삭제한 상품 이미지는 404 (#8 8-4) |
 | 2.1 | 2026-12-08 | 4.6 공개 조건에 판매자 `APPROVED` 추가, 없는 카테고리는 빈 목록, 에러 표. 4.6-1 상품 상세, 4.6-2 카테고리 목록 상세 (#8 8-5) |
 | 2.2 | 2026-12-09 | 4.6-3 장바구니 상세 추가: 같은 상품은 수량 합산(99 초과 400), 종류 상한(설정값 100), 판매 중이 아닌 상품 담기는 404, 판매자별 배송비는 가장 큰 하나, 합계는 주문 가능한 상품만 (#9 9-2) |
+| 2.3 | 2026-12-10 | 4.7 주문 생성: 요청에 `addressDetail`, 배송지 형식, 같은 항목 중복은 400, `orderNo`·`orderName` 형식, 검사 순서, 에러 표에 `SELF_PURCHASE_NOT_ALLOWED`, 판매자 미승인도 `PRODUCT_NOT_ON_SALE`, 장바구니는 승인 때 비움 (#9 9-3) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -894,10 +895,10 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 
 ### 4.7 주문 생성
 
-`POST /api/orders` · 로그인한 회원 · FR-ORD-02, 03, 04
+`POST /api/orders` · 로그인한 회원 · FR-ORD-02, 03, 04, 05, 09
 
 장바구니에서 고른 상품으로 주문을 만들고, Toss 결제창에 넘길 `orderNo`와 결제 금액을 돌려줍니다.
-이 시점에 결제(`READY`), 판매자별 주문(`PAYMENT_PENDING`), 주문 상품(`ORDERED`)이 만들어지고, 주문 상품에 **주문 시점의 카테고리와 요율**을 저장합니다. (POL-05)
+이 시점에 결제(`READY`), 판매자별 주문(`PAYMENT_PENDING`), 주문 상품(`ORDERED`)이 만들어지고, 주문 상품에 **주문 시점의 상품명·가격·카테고리·요율**을 저장합니다. (POL-05)
 
 요청
 
@@ -906,12 +907,22 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
   "cartItemIds": [1, 2, 3],
   "shippingAddress": {
     "receiver": "홍길동",
-    "phone": "01000000000",
-    "address": "서울시 ...",
-    "zipCode": "01234"
+    "phone": "010-0000-0000",
+    "zipCode": "01234",
+    "address": "서울시 테스트구 가짜로 1",
+    "addressDetail": "101호"
   }
 }
 ```
+
+| 값 | 규칙 |
+|---|---|
+| `cartItemIds` | 1 ~ 50개 (S-08), 같은 항목 두 번 안 됨. 순서대로 주문명의 "첫 상품"이 정해짐 |
+| `receiver` | 1 ~ 50자 |
+| `phone` | 하이픈·공백을 지운 뒤 숫자 9 ~ 11자리 |
+| `zipCode` | 숫자 5자리 |
+| `address` | 1 ~ 200자 |
+| `addressDetail` | 선택, 200자 이하. 공백만이면 없는 것으로 저장 |
 
 응답 `201`
 
@@ -920,27 +931,31 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
   "success": true,
   "data": {
     "paymentId": 500,
-    "orderNo": "ORD-20261126-0f3a9c",
-    "totalAmount": 66000,
+    "orderNo": "ORD-20261210-3f2a9c0b1d4e4f5a8b7c6d5e4f3a2b1c",
+    "totalAmount": 36000,
     "orderName": "수제 가죽 지갑 외 2건",
     "sellerOrders": [
-      { "sellerName": "테스트공방", "itemAmount": 30000, "shippingFee": 3000 },
-      { "sellerName": "다른공방", "itemAmount": 30000, "shippingFee": 3000 }
+      { "sellerName": "테스트공방", "itemAmount": 25000, "shippingFee": 3000 },
+      { "sellerName": "다른공방", "itemAmount": 8000, "shippingFee": 0 }
     ]
   },
   "error": null
 }
 ```
 
-금액은 프론트가 보낸 값이 아니라 **서버가 상품 가격으로 다시 계산한 값**입니다.
-
-배송지는 `payment`에 저장합니다. (ERD 0.4)
+- 금액은 프론트가 보낸 값이 아니라 **서버가 지금 상품 가격으로 다시 계산한 값**입니다. 장바구니에서 본 금액과 다를 수 있어서, 화면은 결제창을 열기 전에 이 `totalAmount`를 보여줍니다.
+- 판매자별 배송비는 그 판매자 상품의 배송비 중 가장 큰 하나입니다 (POL-07). `sellerOrders`는 요청에 처음 나온 판매자 순서입니다.
+- `orderNo`: `ORD-` + 주문 날짜(`yyyyMMdd`) + `-` + UUID 32자리 (45자). Toss orderId 규칙(영문·숫자·`-`·`_`, 6 ~ 64자)을 지킵니다. (FR-ORD-05)
+- `orderName`: 첫 상품명 + ` 외 N건` (한 줄이면 상품명만). Toss 제한 100자를 넘으면 상품명을 줄입니다.
+- 배송지는 `payment`에 저장합니다 (ERD 0.4). 장바구니는 이때 비우지 않고, 결제가 승인될 때 비웁니다 (4.8 7단계).
+- 검사 순서: 개수·중복(400) → 내 장바구니 항목인지(404) → 자기 상품(409) → 판매 중인지(409). 하나라도 실패하면 아무것도 만들지 않습니다.
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
+| `INVALID_INPUT` | 400 | 장바구니 항목이 0개이거나 50개 초과(S-08), 같은 항목이 두 번, 배송지 형식 |
 | `CART_ITEM_NOT_FOUND` | 404 | 내 장바구니에 없는 항목 |
-| `INVALID_INPUT` | 400 | 장바구니 항목이 0개이거나 50개 초과 (S-08) |
-| `PRODUCT_NOT_ON_SALE` | 409 | 판매 중지·삭제된 상품이 포함됨 |
+| `SELF_PURCHASE_NOT_ALLOWED` | 409 | 자기 상품이 들어 있음 (POL-38 두 번째 확인) |
+| `PRODUCT_NOT_ON_SALE` | 409 | 판매 중지·삭제된 상품, 또는 판매자가 승인 상태가 아닌 상품이 들어 있음 |
 
 ### 4.8 결제 승인
 
