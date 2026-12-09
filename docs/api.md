@@ -32,6 +32,7 @@
 | 2.3 | 2026-12-10 | 4.7 주문 생성: 요청에 `addressDetail`, 배송지 형식, 같은 항목 중복은 400, `orderNo`·`orderName` 형식, 검사 순서, 에러 표에 `SELF_PURCHASE_NOT_ALLOWED`, 판매자 미승인도 `PRODUCT_NOT_ON_SALE`, 장바구니는 승인 때 비움 (#9 9-3) |
 | 2.4 | 2026-12-10 | 4.8 결제 승인: 다른 `paymentKey`는 409 `PAYMENT_KEY_MISMATCH`(5장에도 추가), "명확한 실패"의 범위, 승인 응답 불일치는 대기, 실패 코드 저장(응답은 고정 문구), 승인 저장 실패 시 다시 요청으로 회복, 승인 때 상품 상태 재확인 안 함, Toss 멱등키 (#9 9-5) |
 | 2.5 | 2026-12-10 | 4.8-1 내 주문 목록, 4.8-2 주문 상세 추가. 결제된 주문만 보임(READY·FAILED 제외), 요율은 구매자에게 숨김 (#9 9-6) |
+| 2.6 | 2026-12-10 | 4.15 수수료율 등록·이력: 5%p 비교는 직전 요율(예약 포함), 시작 시각 초 미만 자름, 작업 기록 같은 트랜잭션, 없는 카테고리 404, 이력 조회 상세 (#9 9-7) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -1251,7 +1252,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 |---|---|---|
 | `SETTLEMENT_NOT_FOUND` | 404 | 없거나 내 정산이 아님 |
 
-### 4.15 관리자: 수수료율 등록
+### 4.15 관리자: 수수료율 등록·이력
 
 `POST /api/admin/fee-rates` · 관리자 · FR-ADM-01
 
@@ -1260,23 +1261,44 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 ```json
 {
   "categoryId": 1,
-  "rateBps": 1000,
-  "validFrom": "2026-12-01T00:00:00",
+  "rateBps": 1300,
+  "validFrom": "2027-01-01T00:00:00",
   "confirmLargeChange": false
 }
 ```
 
 처리: 새 요율 행을 추가하기만 합니다. 기존 요율 행은 건드리지 않습니다. (이전 요율의 끝은 새 요율의 시작으로 계산, POL-03)
+요율 저장과 관리자 작업 기록(`FEE_RATE_CHANGE`, 직전 요율 → 새 요율)은 같은 트랜잭션입니다. (POL-36)
 
-현재 요율과 5%p(500) 이상 차이 나면 `confirmLargeChange`가 `true`여야 등록됩니다.
-화면에서는 처음에 `false`로 보내고, `FEE_RATE_LARGE_CHANGE` 에러를 받으면 "현재 10% → 새 18%, 적용 대상 상품 N개"를 보여주고 확인을 받은 뒤 `true`로 다시 보냅니다.
+- `validFrom`은 지금보다 뒤여야 합니다. 초 미만은 잘라서 저장합니다.
+- **새 요율이 시작하기 직전에 적용되는 요율(예약 포함)**과 5%p(500) 이상 차이 나면 `confirmLargeChange`가 `true`여야 등록됩니다. 지금 요율이 아니라 직전 요율과 비교하는 이유는 POL-03을 보세요.
+  화면에서는 처음에 `false`로 보내고, `FEE_RATE_LARGE_CHANGE` 에러를 받으면 "직전 20% → 새 13%"를 보여주고 확인을 받은 뒤 `true`로 다시 보냅니다.
+
+응답 `201`, `data`에 아래 이력 한 줄과 같은 모양.
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
-| `FEE_RATE_INVALID` | 400 | 1(0.01%) 미만이거나 3000(30%) 초과 |
-| `FEE_RATE_START_IN_PAST` | 409 | 적용 시작이 현재보다 과거 (이미 지난 주문의 요율이 바뀌는 것을 막음) |
-| `FEE_RATE_LARGE_CHANGE` | 409 | 현재 요율과 5%p 이상 차이 나는데 확인하지 않음 |
-| `FEE_RATE_START_DUPLICATED` | 409 | 같은 카테고리에 같은 시작일의 요율이 이미 있음 |
+| `FEE_RATE_INVALID` | 400 | 1(0.01%) 미만이거나 상한(설정값, 처음 3000 = 30%) 초과 |
+| `INVALID_INPUT` | 400 | 카테고리·요율·시작이 빠짐 |
+| `CATEGORY_NOT_FOUND` | 404 | 없는 카테고리 |
+| `FEE_RATE_START_IN_PAST` | 409 | 적용 시작이 지금이거나 과거 (이미 지난 주문의 요율이 바뀌는 것을 막음) |
+| `FEE_RATE_LARGE_CHANGE` | 409 | 직전 요율과 5%p 이상 차이 나는데 확인하지 않음 |
+| `FEE_RATE_START_DUPLICATED` | 409 | 같은 카테고리에 같은 시작 시각의 (취소되지 않은) 요율이 이미 있음 |
+
+**이력** `GET /api/admin/fee-rates?categoryId=1` · 관리자
+
+`categoryId`를 빼면 전체 카테고리. 취소된 요율도 포함하고, 카테고리별로 늦게 시작하는 것부터 나옵니다. 페이징하지 않습니다.
+
+```json
+"data": [
+  { "feeRateId": 7, "categoryId": 1, "rateBps": 1300, "validFrom": "2027-01-01T00:00:00", "status": "ACTIVE",
+    "createdBy": 1, "createdAt": "2026-12-10T10:00:00", "canceledAt": null },
+  { "feeRateId": 1, "categoryId": 1, "rateBps": 1200, "validFrom": "2026-01-01T00:00:00", "status": "ACTIVE",
+    "createdBy": null, "createdAt": "2026-12-09T00:00:00", "canceledAt": null }
+]
+```
+
+`createdBy`가 `null`이면 마이그레이션이 넣은 초기 요율입니다 (V6).
 
 ### 4.15-1 관리자: 예약 요율 취소 (P2)
 
@@ -1349,7 +1371,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `ORDER_ITEM_ALREADY_CONFIRMED` | 409 | |
 | `FEE_RATE_START_IN_PAST` | 409 | |
 | `FEE_RATE_LARGE_CHANGE` | 409 | |
-| `FEE_RATE_START_DUPLICATED` | 409 | |
+| `FEE_RATE_START_DUPLICATED` | 409 | 같은 카테고리·같은 시작 시각의 요율이 있음 (`uk_fee_rate_active`) |
 | `PG_APPROVAL_FAILED` | 502 | |
 | `PG_TIMEOUT` | 502 | |
 | `LOGIN_ID_DUPLICATED` | 409 | |

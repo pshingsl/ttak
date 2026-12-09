@@ -69,6 +69,15 @@ public class ProductQueryService {
     }
 
     /**
+     * 카테고리가 있나 (9-7 수수료율 등록). 없는 카테고리면 외래 키 오류(500) 대신 404로 답하려고.
+     * 카테고리는 3개라 전체를 읽어 찾는다 (쿼리 하나, 인덱스 필요 없음)
+     */
+    @Transactional(readOnly = true)
+    public boolean categoryExists(long categoryId) {
+        return categoryMapper.findAll().stream().anyMatch(category -> category.categoryId() == categoryId);
+    }
+
+    /**
      * 주문용 상품 여러 개 (9-2 장바구니 조회, 9-3 주문 생성). 상태와 관계없이 읽는다.
      * 다른 기능(order)이 product 테이블을 읽을 때는 ProductMapper가 아니라 이 메서드를 부른다 (conventions.md 1장).
      * 없는 ID는 결과에서 빠진다. 순서는 보장하지 않는다 (부르는 쪽이 ID로 찾는다)

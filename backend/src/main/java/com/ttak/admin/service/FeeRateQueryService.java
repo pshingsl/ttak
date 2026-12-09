@@ -38,4 +38,13 @@ public class FeeRateQueryService {
     public Optional<FeeRate> currentRate(long categoryId, LocalDateTime now) {
         return feeRateMapper.findRateAt(categoryId, now);
     }
+
+    /**
+     * 새 요율이 시작하기 직전에 적용되는 요율 (9-7 5%p 비교, POL-03 2026-12-10 결정). 예약 요율도 포함한다.
+     * DATETIME은 초 단위라 "1초 전" = 바로 직전 순간이다.
+     * 같은 시각에 시작하는 요율은 보지 않는다: 그건 중복 등록이라 uk_fee_rate_active가 막는다
+     */
+    public Optional<FeeRate> rateJustBefore(long categoryId, LocalDateTime validFrom) {
+        return feeRateMapper.findRateAt(categoryId, validFrom.minusSeconds(1));
+    }
 }
