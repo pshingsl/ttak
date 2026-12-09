@@ -17,6 +17,7 @@ public enum ErrorCode {
     INVALID_INPUT(400, "입력값이 올바르지 않습니다"),
     IMAGE_TOO_LARGE(400, "이미지 파일이 너무 큽니다"),
     IMAGE_TYPE_NOT_ALLOWED(400, "JPEG, PNG, WebP 이미지만 올릴 수 있습니다"),
+    FEE_RATE_INVALID(400, "수수료율이 허용 범위를 벗어났습니다"),
     UNAUTHORIZED(401, "로그인이 필요합니다"),
     REFRESH_TOKEN_INVALID(401, "다시 로그인해 주세요"),
     INVALID_CREDENTIALS(401, "아이디 또는 비밀번호가 올바르지 않습니다"),
@@ -35,6 +36,8 @@ public enum ErrorCode {
     SELLER_NOT_PENDING(409, "승인 대기 중인 신청이 아닙니다"),
     DEMO_PRODUCT_LIMIT(409, "데모 판매자는 상품을 더 등록할 수 없습니다"),
     DEMO_PRODUCT_PROTECTED(409, "데모 기본 상품은 삭제하거나 판매 중지할 수 없습니다"),
+    FEE_RATE_START_IN_PAST(409, "수수료율 적용 시작은 지금 이후여야 합니다"),
+    FEE_RATE_LARGE_CHANGE(409, "현재 요율과 차이가 커서 한 번 더 확인이 필요합니다"),
     TOO_MANY_LOGIN_ATTEMPTS(429, "로그인 실패가 많아 잠시 막혔습니다. 잠시 후 다시 시도해 주세요"),
     TOO_MANY_REQUESTS(429, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요"),
     INTERNAL_ERROR(500, "일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요");

@@ -19,6 +19,7 @@
 | 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
 | 1.1 | 2026-12-08 | `category` 기본 데이터, `product` 상태·이름·삭제 시각 CHECK, `product_image` 형식·연결 상태 CHECK, 대표 한 장 유니크, **(상품, 판매자) 복합 외래 키** (#8 8-1). `fee_rate`는 초기 요율과 `created_by` 문제를 정한 뒤 따로 |
 | 1.2 | 2026-12-08 | `fee_rate.created_by` NULL 허용(초기 요율), `ck_fee_rate_created_by` 결정 (적용은 V6) (#8 8-1 약점 1) |
+| 1.3 | 2026-12-09 | `fee_rate` V6: `created_by` 중복 줄 정리, 요율 CHECK는 1~10000(정책 상한 30%는 앱), `ck_fee_rate_canceled`, 초기 요율. `order_item.fee_rate_bps`도 1~10000 (#9 9-0) |
 
 ---
 
@@ -312,11 +313,11 @@ erDiagram
 |---|---|---|---|
 | fee_rate_id | BIGINT | PK | |
 | category_id | BIGINT | FK | |
-| rate_bps | INT | NOT NULL | 1200 = 12%. 1 이상 3000 이하 (POL-03) |
-| valid_from | DATETIME | NOT NULL | 적용 시작 (포함). 등록 시점보다 이후만 가능 |
+| rate_bps | INT | NOT NULL | 1200 = 12%. DB는 1~10000(요율로 말이 되는 범위)만 막고, **정책 상한 3000(30%)은 등록 규칙이 설정값으로 검사** (9-0) |
+| valid_from | DATETIME | NOT NULL | 적용 시작 (포함). 관리자 등록은 지금 이후만. 초기 요율만 과거 |
 | status | VARCHAR(30) | NOT NULL | `ACTIVE`, `CANCELED` |
-| created_by | BIGINT | FK → admin | |
-| created_by | BIGINT | FK → admin, **NULL** | 등록한 관리자. **NULL = 마이그레이션이 넣은 초기 요율** (POL-03 처음 값). 2026-12-08 결정 (가), V6에서 적용 ||
+| created_by | BIGINT | FK → admin, **NULL** | 등록한 관리자. **NULL = 마이그레이션이 넣은 초기 요율** (8-1 결정 (가)) |
+| created_at | DATETIME | NOT NULL | |
 | canceled_by | BIGINT | FK → admin, NULL | |
 | canceled_at | DATETIME | NULL | |
 | active_valid_from | DATETIME | 생성 컬럼 | `ACTIVE`일 때만 `valid_from`, 아니면 `NULL` |
@@ -327,21 +328,19 @@ erDiagram
 **주문 시점 요율 찾기**: 해당 카테고리의 `ACTIVE` 요율 중 `valid_from ≤ 주문 시각`인 것 가운데 `valid_from`이 가장 늦은 것.
 이 조회는 매퍼 메서드 하나에만 둡니다. `status` 조건을 빠뜨리면 취소한 요율이 적용되기 때문입니다.
 
-**제약**
+**제약** (V6, #9 9-0)
 
-- `CHECK (created_by IS NOT NULL OR valid_from < '2026-12-01')` — 관리자 없는 요율은 서비스 시작 전 초기 요율뿐. 앱이 등록하는 요율은 항상 미래 시작이라 반드시 관리자가 있음 (8-1 약점 1 결정)
+- `uk_fee_rate_active (category_id, active_valid_from)` → `FEE_RATE_START_DUPLICATED` (9-7)
+  생성 컬럼 `active_valid_from`(`ACTIVE`면 `valid_from`, 취소면 `NULL`)에 건 유니크라서, **취소되지 않은 요율끼리만** 같은 시작일이 겹치지 않습니다.
+  취소된 요율은 `NULL`이라, 같은 날짜로 올바른 요율을 다시 등록할 수 있습니다. (예: 8%를 80%로 잘못 입력 → 취소 → 같은 시작일로 8% 재등록, FR-ADM-06)
+- `ck_fee_rate_bps`: 1 ~ 10000. 정책 상한(30%)은 설정값이라 DB에 두지 않음 (8-2 이미지 크기와 같은 판단)
+- `ck_fee_rate_status`: `ACTIVE`, `CANCELED`
+- `ck_fee_rate_created_by`: `created_by IS NOT NULL OR valid_from < '2026-12-01'` — 관리자 없는 요율은 서비스 시작 전 초기 요율뿐
+- `ck_fee_rate_canceled`: `CANCELED`면 취소 기록(`canceled_by`, `canceled_at`)이 있고, `ACTIVE`면 없음
 
-```sql
-active_valid_from DATETIME GENERATED ALWAYS AS (
-    CASE WHEN status = 'ACTIVE' THEN valid_from END
-) STORED,
-UNIQUE KEY uk_fee_rate_active (category_id, active_valid_from)
-```
+**초기 요율** (V6): 의류 1200, 식품 800, 기타 1000. 시작 `2026-01-01`, `created_by` NULL (POL-03 처음 값)
 
-취소되지 않은 요율끼리만 같은 시작일이 겹치지 않게 막습니다.
-취소된 요율은 이 컬럼이 `NULL`이라, 같은 날짜로 올바른 요율을 다시 등록할 수 있습니다.
-
-**인덱스**: `(category_id, status, valid_from)` — 주문 시점의 요율을 찾을 때 사용 (POL-05)
+**인덱스**: `idx_fee_rate_lookup (category_id, status, valid_from)` — 주문 시점의 요율을 찾을 때 사용 (POL-05). 세 칸이 모두 인덱스에 있어서 한 행만 읽음
 
 ### product (P1)
 
@@ -539,7 +538,9 @@ erDiagram
 | confirm_type | VARCHAR(30) | NULL | `MANUAL`, `AUTO` |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**제약**: `CHECK (unit_price > 0)`, `CHECK (quantity BETWEEN 1 AND 99)`, `CHECK (amount = unit_price * quantity)`, `CHECK (fee_rate_bps BETWEEN 1 AND 3000)` (E-01)
+**제약**: `CHECK (unit_price > 0)`, `CHECK (quantity BETWEEN 1 AND 99)`, `CHECK (amount = unit_price * quantity)`, `CHECK (fee_rate_bps BETWEEN 1 AND 10000)` (E-01)
+
+`fee_rate_bps`는 DB에서 요율로 말이 되는 범위(1~10000)만 막습니다. 정책 상한(30%)은 수수료율을 등록할 때 등록 규칙이 설정값으로 검사합니다 (9-0, `fee_rate`와 같은 판단).
 
 **인덱스**: `(status, auto_confirm_at)` — 자동 구매 확정 배치가 "확정할 때가 된 항목"을 찾을 때 사용 (NFR-PERF-04)
 
