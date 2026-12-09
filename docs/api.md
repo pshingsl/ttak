@@ -31,6 +31,7 @@
 | 2.2 | 2026-12-09 | 4.6-3 장바구니 상세 추가: 같은 상품은 수량 합산(99 초과 400), 종류 상한(설정값 100), 판매 중이 아닌 상품 담기는 404, 판매자별 배송비는 가장 큰 하나, 합계는 주문 가능한 상품만 (#9 9-2) |
 | 2.3 | 2026-12-10 | 4.7 주문 생성: 요청에 `addressDetail`, 배송지 형식, 같은 항목 중복은 400, `orderNo`·`orderName` 형식, 검사 순서, 에러 표에 `SELF_PURCHASE_NOT_ALLOWED`, 판매자 미승인도 `PRODUCT_NOT_ON_SALE`, 장바구니는 승인 때 비움 (#9 9-3) |
 | 2.4 | 2026-12-10 | 4.8 결제 승인: 다른 `paymentKey`는 409 `PAYMENT_KEY_MISMATCH`(5장에도 추가), "명확한 실패"의 범위, 승인 응답 불일치는 대기, 실패 코드 저장(응답은 고정 문구), 승인 저장 실패 시 다시 요청으로 회복, 승인 때 상품 상태 재확인 안 함, Toss 멱등키 (#9 9-5) |
+| 2.5 | 2026-12-10 | 4.8-1 내 주문 목록, 4.8-2 주문 상세 추가. 결제된 주문만 보임(READY·FAILED 제외), 요율은 구매자에게 숨김 (#9 9-6) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -245,8 +246,8 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 | DELETE | `/api/cart-items/{cartItemId}` | 장바구니에서 빼기 | FR-ORD-01 | P1 |
 | POST | `/api/orders` | 주문 생성 (결제 준비, `orderNo` 발급) | FR-ORD-02, 03, 04 | P1 |
 | POST | `/api/payments/confirm` | 결제 승인 | FR-ORD-04, 05, 06, 07 | P1 |
-| GET | `/api/orders` | 내 주문 목록 | FR-ORD-08 | P1 |
-| GET | `/api/orders/{paymentId}` | 주문 상세 (판매자별 주문, 주문 상품) | FR-ORD-08 | P1 |
+| GET | `/api/orders` | 내 주문 목록 (결제된 주문만, 4.8-1) | FR-ORD-08 | P1 |
+| GET | `/api/orders/{paymentId}` | 주문 상세 (판매자별 주문, 주문 상품, 4.8-2) | FR-ORD-08 | P1 |
 
 ### 3.5 배송 (DLV)
 
@@ -1032,6 +1033,67 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `PG_TIMEOUT` | 502 | Toss 응답 없음·결과 모름. 결제는 대기 상태로 남음. 프론트는 "결제 확인 중"을 보여주고 같은 요청을 다시 보내면 됨 (POL-39) |
 
 프론트에서도 결제 승인 요청이 두 번 나가지 않게 막지만, 두 번 와도 2단계에서 한 번만 처리됩니다. (Ticksy 경험, `conventions.md` 14장)
+
+### 4.8-1 내 주문 목록
+
+`GET /api/orders?page=0&size=20` · 로그인한 회원 · FR-ORD-08
+
+**결제된 주문만** 보입니다 (`APPROVED`, P2의 `PARTIAL_CANCELED`·`CANCELED`). 결제창을 닫아 `READY`로 남은 결제와 거절된 `FAILED` 결제는 "결제 시도"라서 보이지 않습니다. 기록은 DB에 남습니다. (2026-12-10 결정, #9 9-6)
+
+주문 시각 최신순, 페이징은 1.5와 같습니다.
+
+```json
+"content": [
+  {
+    "paymentId": 500,
+    "orderNo": "ORD-20261210-3f2a9c0b1d4e4f5a8b7c6d5e4f3a2b1c",
+    "orderName": "수제 가죽 지갑 외 2건",
+    "status": "APPROVED",
+    "totalAmount": 36000,
+    "orderedAt": "2026-12-10T14:02:40",
+    "approvedAt": "2026-12-10T14:03:12"
+  }
+]
+```
+
+`orderName`은 결제창에 보낸 이름과 같은 규칙입니다 (4.7).
+
+### 4.8-2 주문 상세
+
+`GET /api/orders/{paymentId}` · 로그인한 회원 · FR-ORD-08
+
+```json
+{
+  "paymentId": 500,
+  "orderNo": "ORD-20261210-3f2a9c0b1d4e4f5a8b7c6d5e4f3a2b1c",
+  "orderName": "수제 가죽 지갑 외 2건",
+  "status": "APPROVED",
+  "totalAmount": 36000,
+  "orderedAt": "2026-12-10T14:02:40",
+  "approvedAt": "2026-12-10T14:03:12",
+  "shippingAddress": { "receiver": "홍길동", "phone": "01000000000", "zipCode": "01234",
+                       "address": "서울시 테스트구 가짜로 1", "addressDetail": "101호" },
+  "sellerOrders": [
+    {
+      "sellerOrderId": 700, "sellerName": "테스트공방", "status": "SHIPPED",
+      "itemAmount": 25000, "shippingFee": 3000,
+      "courier": "CJ", "trackingNo": "123456789012", "shippedAt": "2026-12-11T09:00:00", "deliveredAt": null,
+      "items": [
+        { "orderItemId": 900, "productId": 101, "productName": "수제 가죽 지갑", "unitPrice": 10000, "quantity": 2,
+          "amount": 20000, "status": "ORDERED", "autoConfirmAt": null, "confirmedAt": null }
+      ]
+    }
+  ]
+}
+```
+
+- 상품명·가격은 **주문 시점 값**입니다 (POL-05). 판매자 상호는 지금 상호입니다.
+- 수수료율·카테고리는 구매자에게 보여주지 않습니다.
+- `orderItemId`와 주문 상품 `status`는 구매 확정(4.11)에 씁니다.
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `PAYMENT_NOT_FOUND` | 404 | 없거나, 내 주문이 아니거나, 결제되지 않은 주문(`READY`·`FAILED`) |
 
 ### 4.9 발송 처리
 

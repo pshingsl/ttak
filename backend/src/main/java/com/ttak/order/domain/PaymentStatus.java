@@ -1,5 +1,8 @@
 package com.ttak.order.domain;
 
+import java.util.Arrays;
+import java.util.List;
+
 /**
  * 결제 상태 (ERD payment.status, state-machines.md 1장).
  * 허용된 다음 상태는 이 Enum이 안다 (state-machines.md 구현 규칙 3). 표에 없는 전이는 허용하지 않는다.
@@ -18,5 +21,19 @@ public enum PaymentStatus {
             case PARTIAL_CANCELED -> next == CANCELED;                            // T-05 (P2)
             case FAILED, CANCELED -> false;                                       // 최종 상태
         };
+    }
+
+    /**
+     * 구매자의 "내 주문"에 보이는가 (9-6 결정, api.md 4.8-1).
+     * 한 번이라도 결제된 것만 주문이다. READY(결제창을 닫음)와 FAILED(거절)는 주문이 아니라 "결제 시도"라서 보이지 않는다.
+     * 기록은 DB에 남는다 (대사, 고객 문의, P3 정리 배치)
+     */
+    public boolean isVisibleToBuyer() {
+        return this == APPROVED || this == PARTIAL_CANCELED || this == CANCELED;
+    }
+
+    /** SQL의 IN 조건에 넣을 목록. 규칙은 위 메서드 하나에 두고 SQL은 결과만 쓴다 */
+    public static List<PaymentStatus> visibleToBuyer() {
+        return Arrays.stream(values()).filter(PaymentStatus::isVisibleToBuyer).toList();
     }
 }

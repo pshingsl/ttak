@@ -1,6 +1,7 @@
 package com.ttak.order.domain;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -35,5 +36,12 @@ class PaymentStatusTest {
     @DisplayName("[T-10~T-15] 판매자별 주문 상태 전이 표")
     void sellerOrderTransitions(SellerOrderStatus from, SellerOrderStatus to, boolean allowed) {
         assertThat(from.canChangeTo(to)).isEqualTo(allowed);
+    }
+
+    @Test
+    @DisplayName("[9-6] 내 주문에 보이는 결제는 한 번이라도 결제된 것만 (READY·FAILED는 결제 시도)")
+    void visibleToBuyer() {
+        assertThat(PaymentStatus.visibleToBuyer())
+                .containsExactly(PaymentStatus.APPROVED, PaymentStatus.PARTIAL_CANCELED, PaymentStatus.CANCELED);
     }
 }

@@ -61,17 +61,28 @@ public final class OrderSheet {
         return new OrderSheet(List.copyOf(groups), total, orderNameOf(lines));
     }
 
+    /** 주문서의 주문명. 규칙은 orderName(...) 한 곳에 있다 */
+    static String orderNameOf(List<OrderSheetLine> lines) {
+        return orderName(lines.get(0).productName(), lines.size());
+    }
+
+
     /**
      * "수제 가죽 지갑 외 2건". 한 줄이면 상품명만.
-     * 100자를 넘으면 뒤의 " 외 N건"은 살리고 상품명을 줄인다 (몇 건인지가 더 중요한 정보)
+     * 100자를 넘으면 뒤의 " 외 N건"은 살리고 상품명을 줄인다 (몇 건인지가 더 중요한 정보).
+     * 결제창(9-3)과 내 주문 목록·상세(9-6)가 같은 이름을 보여주도록 둘 다 이 메서드를 쓴다
+     *
+     * @param lineCount 주문 상품 줄 수 (1 이상)
      */
-    static String orderNameOf(List<OrderSheetLine> lines) {
-        String first = lines.get(0).productName();
-        if (lines.size() == 1) {
-            return cut(first, MAX_ORDER_NAME_LENGTH);
+    public static String orderName(String firstProductName, int lineCount) {
+        if (lineCount < 1) {
+            throw new IllegalArgumentException("주문 상품이 없습니다");
         }
-        String suffix = " 외 " + (lines.size() - 1) + "건";
-        return cut(first, MAX_ORDER_NAME_LENGTH - suffix.length()) + suffix;
+        if (lineCount == 1) {
+            return cut(firstProductName, MAX_ORDER_NAME_LENGTH);
+        }
+        String suffix = " 외 " + (lineCount - 1) + "건";
+        return cut(firstProductName, MAX_ORDER_NAME_LENGTH - suffix.length()) + suffix;
     }
 
     /** 앞에서 max 글자까지. 이모지처럼 두 칸짜리 글자의 가운데를 자르지 않는다 (깨진 글자가 Toss로 가지 않게) */
