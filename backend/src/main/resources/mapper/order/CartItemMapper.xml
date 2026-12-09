@@ -69,6 +69,17 @@
         AND member_id = #{memberId}
     </select>
 
+    <!-- 주문 생성 (9-3). member_id 조건이 있어서 남의 장바구니 줄은 읽히지 않는다. 기본 키 IN이라 최대 50개도 바로 찾는다 -->
+    <select id="findMineByIds" resultMap="cartItemMap">
+        SELECT <include refid="cartItemColumns"/>
+        FROM cart_item
+        WHERE member_id = #{memberId}
+        AND cart_item_id IN
+        <foreach collection="cartItemIds" item="cartItemId" open="(" separator="," close=")">
+            #{cartItemId}
+        </foreach>
+    </select>
+
     <!--
       수량 변경: WHERE member_id = 나. 남의 장바구니 줄이면 0행 → 404 (api.md 1.4: 403이 아니라 404).
       같은 수량으로 다시 보내도 1행으로 센다 (JDBC가 "찾은 행"을 세는 기본 설정, ProductMapper.changeStatus와 같음)

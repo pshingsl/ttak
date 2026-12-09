@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- order_item 테이블 SQL (ERD order_item) -->
+<mapper namespace="com.ttak.order.mapper.OrderItemMapper">
+
+    <!--
+      feeRate는 FeeRate 타입: FeeRateTypeHandler가 INT(bps)로 바꾼다 (#{feeRate}만 써도 됨).
+      seller_id가 판매자별 주문·상품의 판매자와 다르면 복합 외래 키 두 개가 거부한다 (9-1 약점 2)
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="orderItemId">
+        INSERT INTO order_item (seller_order_id, seller_id, product_id, product_name, unit_price, quantity, amount,
+        category_id, fee_rate_bps, status, created_at, updated_at)
+        VALUES (#{sellerOrderId}, #{sellerId}, #{productId}, #{productName}, #{unitPrice}, #{quantity}, #{amount},
+        #{categoryId}, #{feeRate}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+</mapper>

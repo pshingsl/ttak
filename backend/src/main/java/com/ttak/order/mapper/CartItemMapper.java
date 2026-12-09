@@ -32,6 +32,9 @@ public interface CartItemMapper {
     /** 내 장바구니의 한 줄. 남의 것이면 빈 값 */
     Optional<CartItem> findMine(@Param("cartItemId") long cartItemId, @Param("memberId") long memberId);
 
+    /** 내 장바구니 줄 여러 개 (주문 생성). 남의 줄·없는 줄은 결과에서 빠진다 → 서비스가 개수로 404 판단 */
+    List<CartItem> findMineByIds(@Param("memberId") long memberId, @Param("cartItemIds") List<Long> cartItemIds);
+
     /** 수량 변경. 내 것일 때만. @return 바뀐 행 수 (0이면 없거나 남의 것) */
     int changeQuantity(@Param("cartItemId") long cartItemId, @Param("memberId") long memberId,
                        @Param("quantity") int quantity);
