@@ -490,7 +490,7 @@ erDiagram
 | pg_payment_key | VARCHAR(200) | UNIQUE, NULL | Toss paymentKey. **승인 요청 직전에 저장** (POL-39). 값이 있으면 승인을 요청한 적이 있는 결제 |
 | status | VARCHAR(30) | NOT NULL | `READY`, `APPROVED`, `PARTIAL_CANCELED`, `CANCELED`, `FAILED` |
 | approved_at | DATETIME | NULL | **Toss 응답의 `approvedAt`** 을 저장 (서버 시각 아님). Toss 거래 조회의 거래 시각과 같아서 대사 날짜가 어긋나지 않음 (POL-25) |
-| failure_code | VARCHAR(100) | NULL | Toss 실패 코드 (예: `REJECT_CARD_COMPANY`). `FAILED`일 때. 메시지는 저장하지 않음 (9-1에서 추가) |
+| failure_code | VARCHAR(100) | NULL | 실패 코드. Toss 에러 코드(예: `REJECT_CARD_COMPANY`) 또는 우리 코드(`TTAK_LOOKUP_MISMATCH`, `TTAK_PG_PAYMENT_NOT_FOUND`, 조회 결과로 실패시킨 경우). `FAILED`일 때. 메시지는 저장하지 않음 (9-1 추가, 9-5 우리 코드) |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
 **제약** (V8, #9 9-1): `uk_payment_order_no`, `uk_payment_pg_payment_key`,

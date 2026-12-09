@@ -10,4 +10,22 @@
         VALUES (#{paymentId}, #{sellerId}, #{itemAmount}, #{shippingFee}, #{status}, #{createdAt}, #{updatedAt})
     </insert>
 
+    <!--
+  결제 하나에 딸린 판매자별 주문을 한 문장으로 바꾼다. uk_seller_order_payment_seller의 앞 칸(payment_id)으로 찾는다.
+  status = 'PAYMENT_PENDING' 조건이 전이 규칙이다 (T-11, T-12: 결제 전에서만)
+-->
+    <update id="markPaidByPaymentId">
+        UPDATE seller_order
+        SET status = 'PAID', updated_at = #{now}
+        WHERE payment_id = #{paymentId}
+        AND status = 'PAYMENT_PENDING'
+    </update>
+
+    <update id="cancelByPaymentId">
+        UPDATE seller_order
+        SET status = 'CANCELED', updated_at = #{now}
+        WHERE payment_id = #{paymentId}
+        AND status = 'PAYMENT_PENDING'
+    </update>
+
 </mapper>

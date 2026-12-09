@@ -4,10 +4,33 @@
 <!-- payment 테이블 SQL (ERD payment). 돈의 기록이라 지우지 않는다 -->
 <mapper namespace="com.ttak.order.mapper.PaymentMapper">
 
+    <!-- totalAmount(Money)는 MoneyTypeHandler, status(Enum)는 이름으로 자동 변환 -->
+    <resultMap id="paymentMap" type="com.ttak.order.domain.Payment">
+        <id property="paymentId" column="payment_id"/>
+        <result property="orderNo" column="order_no"/>
+        <result property="memberId" column="member_id"/>
+        <result property="totalAmount" column="total_amount"/>
+        <result property="receiverName" column="receiver_name"/>
+        <result property="receiverPhone" column="receiver_phone"/>
+        <result property="zipCode" column="zip_code"/>
+        <result property="address" column="address"/>
+        <result property="addressDetail" column="address_detail"/>
+        <result property="pgPaymentKey" column="pg_payment_key"/>
+        <result property="status" column="status"/>
+        <result property="approvedAt" column="approved_at"/>
+        <result property="failureCode" column="failure_code"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="paymentColumns">
+        payment_id, order_no, member_id, total_amount, receiver_name, receiver_phone, zip_code, address,
+        address_detail, pg_payment_key, status, approved_at, failure_code, created_at, updated_at
+    </sql>
+
     <!--
-      totalAmount는 Money: MoneyTypeHandler가 BIGINT로 바꾼다. status는 Enum: 이름(READY)으로 들어간다.
       address_detail은 없을 수 있다. jdbcType=VARCHAR: 값이 null일 때 어떤 타입의 null인지 드라이버에 알려 준다.
-      pg_payment_key, approved_at, failure_code는 넣지 않는다 (9-5에서 채움 → 지금은 NULL)
+      pg_payment_key, approved_at, failure_code는 넣지 않는다 (승인 때 채움 → 지금은 NULL)
     -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="paymentId">
         INSERT INTO payment (order_no, member_id, total_amount,
@@ -17,5 +40,53 @@
         #{receiverName}, #{receiverPhone}, #{zipCode}, #{address}, #{addressDetail,jdbcType=VARCHAR},
         #{status}, #{createdAt}, #{updatedAt})
     </insert>
+
+    <!-- member_id 조건: 남의 주문번호를 보내도 읽히지 않는다 (api.md 1.4: 403이 아니라 404) -->
+    <select id="findByOrderNoAndMemberId" resultMap="paymentMap">
+        SELECT <include refid="paymentColumns"/>
+        FROM payment
+        WHERE order_no = #{orderNo}
+        AND member_id = #{memberId}
+    </select>
+
+    <select id="findById" resultMap="paymentMap">
+        SELECT <include refid="paymentColumns"/>
+        FROM payment
+        WHERE payment_id = #{paymentId}
+    </select>
+
+    <!--
+      키 저장 (POL-39 1번). pg_payment_key IS NULL: 두 요청이 동시에 와도 먼저 온 쪽만 저장된다.
+      다른 주문에서 이미 쓴 키면 uk_payment_pg_payment_key → 핸들러가 PAYMENT_KEY_MISMATCH(409)
+    -->
+    <update id="attachPaymentKey">
+        UPDATE payment
+        SET pg_payment_key = #{pgPaymentKey},
+        updated_at     = #{updatedAt}
+        WHERE payment_id = #{paymentId}
+        AND status = 'READY'
+        AND pg_payment_key IS NULL
+    </update>
+
+    <!-- T-02. 조건이 ck_payment_approved와 맞물린다: 승인이면 키와 승인 시각이 있어야 한다 -->
+    <update id="approve">
+        UPDATE payment
+        SET status      = 'APPROVED',
+        approved_at = #{approvedAt},
+        updated_at  = #{updatedAt}
+        WHERE payment_id = #{paymentId}
+        AND status = 'READY'
+        AND pg_payment_key IS NOT NULL
+    </update>
+
+    <!-- T-03 -->
+    <update id="fail">
+        UPDATE payment
+        SET status       = 'FAILED',
+        failure_code = #{failureCode},
+        updated_at   = #{updatedAt}
+        WHERE payment_id = #{paymentId}
+        AND status = 'READY'
+    </update>
 
 </mapper>

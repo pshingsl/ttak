@@ -41,4 +41,7 @@ public interface CartItemMapper {
 
     /** 빼기. 내 것일 때만. @return 지운 행 수 (0이면 없거나 남의 것) */
     int delete(@Param("cartItemId") long cartItemId, @Param("memberId") long memberId);
+
+    /** 결제가 승인된 상품을 장바구니에서 지운다 (api.md 4.8 7단계). @return 지운 행 수 */
+    int deleteOrderedItems(@Param("memberId") long memberId, @Param("paymentId") long paymentId);
 }

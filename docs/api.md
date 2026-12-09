@@ -30,6 +30,7 @@
 | 2.1 | 2026-12-08 | 4.6 공개 조건에 판매자 `APPROVED` 추가, 없는 카테고리는 빈 목록, 에러 표. 4.6-1 상품 상세, 4.6-2 카테고리 목록 상세 (#8 8-5) |
 | 2.2 | 2026-12-09 | 4.6-3 장바구니 상세 추가: 같은 상품은 수량 합산(99 초과 400), 종류 상한(설정값 100), 판매 중이 아닌 상품 담기는 404, 판매자별 배송비는 가장 큰 하나, 합계는 주문 가능한 상품만 (#9 9-2) |
 | 2.3 | 2026-12-10 | 4.7 주문 생성: 요청에 `addressDetail`, 배송지 형식, 같은 항목 중복은 400, `orderNo`·`orderName` 형식, 검사 순서, 에러 표에 `SELF_PURCHASE_NOT_ALLOWED`, 판매자 미승인도 `PRODUCT_NOT_ON_SALE`, 장바구니는 승인 때 비움 (#9 9-3) |
+| 2.4 | 2026-12-10 | 4.8 결제 승인: 다른 `paymentKey`는 409 `PAYMENT_KEY_MISMATCH`(5장에도 추가), "명확한 실패"의 범위, 승인 응답 불일치는 대기, 실패 코드 저장(응답은 고정 문구), 승인 저장 실패 시 다시 요청으로 회복, 승인 때 상품 상태 재확인 안 함, Toss 멱등키 (#9 9-5) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -967,30 +968,43 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 ```json
 {
-  "orderNo": "ORD-20261126-0f3a9c",
-  "paymentKey": "tgen_20261126...",
-  "amount": 66000
+  "orderNo": "ORD-20261210-3f2a9c0b1d4e4f5a8b7c6d5e4f3a2b1c",
+  "paymentKey": "tgen_20261210...",
+  "amount": 36000
 }
 ```
+
+`orderNo`는 Toss orderId 규칙, `paymentKey`는 200자 이하, `amount`는 0보다 큼 (어기면 400).
 
 처리 순서
 
 ```
-1. orderNo로 결제 조회. 내 결제가 아니면 404
-2. 이미 승인된 결제면 → Toss를 다시 부르지 않고 기존 결과를 그대로 돌려줌 (멱등, FR-ORD-05)
-3. 요청 amount와 서버 금액이 다르면 → 409 (FR-ORD-04)
+1. orderNo로 내 결제 조회. 없거나 남의 결제면 404
+2. 이미 승인된 결제: 같은 paymentKey면 Toss를 다시 부르지 않고 기존 결과를 그대로 (멱등, FR-ORD-05)
+                     다른 paymentKey면 409 PAYMENT_KEY_MISMATCH
+   이미 실패한 결제면 409 PAYMENT_ALREADY_FAILED
+3. 요청 amount와 서버 금액이 다르면 → 409 (FR-ORD-04). Toss를 부르지 않음
 4. paymentKey가 이미 저장된 결제면 (전에 응답 없음이었던 결제, POL-39)
+   → 저장된 키와 요청 키가 다르면 409 PAYMENT_KEY_MISMATCH
    → [트랜잭션 밖] Toss 결제 조회
    → 조회 결과의 orderId = orderNo, 금액 = 서버 금액, 상태 = 승인 완료이면 7로 (S-01)
-   → 상태가 승인 전이면 6으로
-   → 그 밖의 경우(주문번호·금액이 다름, 취소·만료됨) → 결제 FAILED, 경고 로그, 502 PG_APPROVAL_FAILED
-5. [짧은 트랜잭션] paymentKey 저장 (POL-39)
-6. [트랜잭션 밖] Toss 결제 승인 API 호출, 제한 시간 적용 (POL-30)
-   - 응답 없음 → 결제는 READY 그대로, 502 PG_TIMEOUT
+   → 주문번호·금액이 같고 상태가 승인 전이면 6으로
+   → 그 밖의 경우(결제 없음, 주문번호·금액이 다름, 취소·만료) → 결제 FAILED, 경고 로그, 502 PG_APPROVAL_FAILED
+   → 조회도 응답이 없으면 그대로 두고 502 PG_TIMEOUT
+5. [짧은 트랜잭션] paymentKey 저장 (POL-39). 같은 결제의 다른 요청이 먼저 저장했으면 502 PG_TIMEOUT
+   다른 주문에서 이미 쓴 paymentKey면 409 PAYMENT_KEY_MISMATCH (uk_payment_pg_payment_key)
+6. [트랜잭션 밖] Toss 결제 승인 API 호출, 제한 시간 적용 (POL-30). 헤더 Idempotency-Key = orderNo
+   - 응답 없음·결과 모름 → 결제는 READY 그대로, 502 PG_TIMEOUT
    - 명확한 실패 → [새 트랜잭션] 결제 FAILED, 판매자별 주문 CANCELED, 502 PG_APPROVAL_FAILED
-7. [새 트랜잭션] 결제 APPROVED, 판매자별 주문 PAID, 장바구니에서 제거
-8. 7이 실패하면 → Toss 결제 취소 호출 (POL-31, P2)
+   - 승인 응답의 주문번호·금액이 요청과 다름 → 실패로 단정하지 않고 READY 그대로, 에러 로그, 502 PG_TIMEOUT
+7. [새 트랜잭션] 결제 APPROVED(승인 시각은 Toss 값), 판매자별 주문 PAID, 이 결제의 상품을 장바구니에서 제거
+8. 7이 실패하면 결제는 READY + paymentKey 저장 상태로 남음 → 같은 요청이 다시 오면 4단계 조회로 승인을 확인하고 7을 다시 함
+   (Toss 결제 취소로 되돌리는 보상, POL-31은 P2)
 ```
+
+- **결제 승인 때 상품의 판매 상태는 다시 확인하지 않습니다.** 주문서를 만든 시점(4.7)에 판매 중이었으면 주문이 성립한 것으로 봅니다. (2026-12-10 결정)
+- **"명확한 실패"**: Toss가 4xx와 에러 코드로 거절한 경우만입니다. 5xx, 시간 초과, 408·429, `IDEMPOTENT_REQUEST_PROCESSING`, `ALREADY_PROCESSED_PAYMENT`, 읽을 수 없는 응답은 "결과 모름"입니다. 실패로 잘못 보면 돈은 나갔는데 주문은 실패가 되기 때문입니다.
+- **실패 코드**: Toss 에러 코드를 `payment.failure_code`에 저장하고, 응답 `message`는 고정 문구입니다. 조회 결과로 실패시키면 `TTAK_LOOKUP_MISMATCH`(주문번호·금액·상태가 맞지 않음) 또는 `TTAK_PG_PAYMENT_NOT_FOUND`(Toss에 결제 없음)를 저장합니다.
 
 응답 `200`
 
@@ -1000,8 +1014,8 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
   "data": {
     "paymentId": 500,
     "status": "APPROVED",
-    "approvedAt": "2026-11-26T14:03:12",
-    "totalAmount": 66000
+    "approvedAt": "2026-12-10T14:03:12",
+    "totalAmount": 36000
   },
   "error": null
 }
@@ -1009,13 +1023,15 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
-| `PAYMENT_NOT_FOUND` | 404 | |
+| `INVALID_INPUT` | 400 | 요청 형식 |
+| `PAYMENT_NOT_FOUND` | 404 | 없거나 내 결제가 아님 |
 | `PAYMENT_AMOUNT_MISMATCH` | 409 | 요청 금액과 서버 금액이 다름 |
-| `PAYMENT_ALREADY_FAILED` | 409 | 이미 실패 처리된 결제 |
-| `PG_APPROVAL_FAILED` | 502 | Toss 승인 실패 (Toss 에러 코드를 `message`에 담음) |
-| `PG_TIMEOUT` | 502 | Toss 응답 없음. 결제는 대기 상태로 남음. 프론트는 "결제 확인 중"을 보여주고 같은 요청을 다시 보내면 됨 (POL-39) |
+| `PAYMENT_ALREADY_FAILED` | 409 | 이미 실패 처리된 결제. 다시 주문해야 함 |
+| `PAYMENT_KEY_MISMATCH` | 409 | 이 결제에 이미 다른 `paymentKey`로 승인을 요청했거나, 그 `paymentKey`를 다른 주문에서 이미 씀 |
+| `PG_APPROVAL_FAILED` | 502 | Toss 승인 거절, 또는 조회 결과가 주문과 맞지 않음. 메시지는 고정 문구 |
+| `PG_TIMEOUT` | 502 | Toss 응답 없음·결과 모름. 결제는 대기 상태로 남음. 프론트는 "결제 확인 중"을 보여주고 같은 요청을 다시 보내면 됨 (POL-39) |
 
-프론트에서도 결제 승인 요청이 두 번 나가지 않게 막지만, 두 번 와도 2번 단계에서 한 번만 처리됩니다. (Ticksy 경험, `conventions.md` 14장)
+프론트에서도 결제 승인 요청이 두 번 나가지 않게 막지만, 두 번 와도 2단계에서 한 번만 처리됩니다. (Ticksy 경험, `conventions.md` 14장)
 
 ### 4.9 발송 처리
 
@@ -1264,6 +1280,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `DELIVERY_TOO_EARLY` | 409 | |
 | `PAYMENT_AMOUNT_MISMATCH` | 409 | |
 | `PAYMENT_ALREADY_FAILED` | 409 | |
+| `PAYMENT_KEY_MISMATCH` | 409 | 결제에 이미 다른 `paymentKey`로 승인을 요청함, 또는 그 키를 다른 주문에서 씀 (9-5) |
 | `SELLER_ORDER_NOT_PAID` | 409 | |
 | `SELLER_ORDER_NOT_SHIPPED` | 409 | |
 | `ORDER_ITEM_NOT_DELIVERED` | 409 | |
