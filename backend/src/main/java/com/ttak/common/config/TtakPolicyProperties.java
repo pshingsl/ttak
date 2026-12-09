@@ -37,6 +37,14 @@ public record TtakPolicyProperties(
 
         /** 현재 요율과 이만큼 이상 차이 나면 한 번 더 확인, bps (POL-03) */
         @NotNull @Min(1)
-        Integer feeRateConfirmThresholdBps
+        Integer feeRateConfirmThresholdBps,
+
+        /**
+         * 장바구니에 담을 수 있는 상품 종류 수 (conventions.md 9장 입력값 범위, 9-2).
+         * 상한이 없으면 스크립트로 수만 개를 담아 장바구니 조회를 무겁게 만들 수 있다
+         */
+        @NotNull @Min(1)
+        Integer cartMaxItems
+
 ) {
 }

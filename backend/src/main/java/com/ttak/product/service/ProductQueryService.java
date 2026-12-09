@@ -2,20 +2,23 @@ package com.ttak.product.service;
 
 import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
+import com.ttak.common.money.Money;
 import com.ttak.common.response.PageResponse;
 import com.ttak.common.sql.LikeEscaper;
-import com.ttak.product.dto.CategoryResponse;
-import com.ttak.product.dto.ProductSearchRequest;
-import com.ttak.product.dto.PublicProductResponse;
-import com.ttak.product.dto.PublicProductRow;
+import com.ttak.product.domain.ProductForOrder;
+import com.ttak.product.domain.ProductStatus;
+import com.ttak.product.dto.*;
 import com.ttak.product.mapper.CategoryMapper;
 import com.ttak.product.mapper.ProductMapper;
 import com.ttak.product.storage.ImageProperties;
+import com.ttak.seller.domain.SellerStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 공개 상품 조회 (FR-PRD-03, api.md 4.6). 로그인 없이 누구나.
@@ -63,6 +66,42 @@ public class ProductQueryService {
     @Transactional(readOnly = true)
     public List<CategoryResponse> getCategories() {
         return categoryMapper.findAll();
+    }
+
+    /**
+     * 주문용 상품 여러 개 (9-2 장바구니 조회, 9-3 주문 생성). 상태와 관계없이 읽는다.
+     * 다른 기능(order)이 product 테이블을 읽을 때는 ProductMapper가 아니라 이 메서드를 부른다 (conventions.md 1장).
+     * 없는 ID는 결과에서 빠진다. 순서는 보장하지 않는다 (부르는 쪽이 ID로 찾는다)
+     */
+    @Transactional(readOnly = true)
+    public List<ProductForOrder> findAllForOrder(Collection<Long> productIds) {
+        if (productIds.isEmpty()) {
+            return List.of();   // IN () 은 SQL 문법 오류라 DB에 가기 전에 돌려준다
+        }
+        return productMapper.findForOrder(productIds).stream()
+                .map(this::toForOrder)
+                .toList();
+    }
+
+    /** 주문용 상품 하나 (9-2 장바구니 담기). 없으면 빈 값 */
+    @Transactional(readOnly = true)
+    public Optional<ProductForOrder> findForOrder(long productId) {
+        return findAllForOrder(List.of(productId)).stream().findFirst();
+    }
+
+    private ProductForOrder toForOrder(ProductForOrderRow row) {
+        return new ProductForOrder(
+                row.productId(),
+                row.sellerId(),
+                row.sellerMemberId(),
+                row.sellerName(),
+                SellerStatus.APPROVED.name().equals(row.sellerStatus()),   // 글자를 직접 쓰지 않아 오타를 컴파일러가 막는다
+                row.categoryId(),
+                row.name(),
+                Money.of(row.price()),
+                Money.of(row.shippingFee()),
+                ProductStatus.valueOf(row.status()),
+                row.storageKey() == null ? null : imageProperties.urlOf(row.storageKey()));
     }
 
     private PublicProductResponse toResponse(PublicProductRow row) {

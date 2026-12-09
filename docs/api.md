@@ -28,6 +28,7 @@
 | 1.9 | 2026-12-08 | 문서 정리: 4.4의 목록용 에러 줄을 4.4-1로 옮김(1.6에서 잘못 들어감), 4.4-1 `appliedAt` 범위, 4.5 에러 표 깨진 줄·중복 줄, 6장 이미지 저장소 중복 줄, 외부 공개 범위에 `/images` |
 | 2.0 | 2026-12-08 | 4.5-2 내 상품 목록·수정·판매 중지·삭제 추가. 삭제한 상품 이미지는 404 (#8 8-4) |
 | 2.1 | 2026-12-08 | 4.6 공개 조건에 판매자 `APPROVED` 추가, 없는 카테고리는 빈 목록, 에러 표. 4.6-1 상품 상세, 4.6-2 카테고리 목록 상세 (#8 8-5) |
+| 2.2 | 2026-12-09 | 4.6-3 장바구니 상세 추가: 같은 상품은 수량 합산(99 초과 400), 종류 상한(설정값 100), 판매 중이 아닌 상품 담기는 404, 판매자별 배송비는 가장 큰 하나, 합계는 주문 가능한 상품만 (#9 9-2) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -826,6 +827,70 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 `GET /api/categories` · 권한 없음 · FR-PRD-01
 
 응답 `200`, `data`에 `[{ "categoryId": 1, "code": "CLOTHING", "name": "의류" }, ...]`. ID 순서이고 페이징하지 않습니다.
+
+### 4.6-3 장바구니
+
+로그인한 회원 · FR-ORD-01, FR-ORD-09
+
+장바구니는 가격을 저장하지 않습니다. 조회할 때마다 상품의 **지금 가격**으로 보여주고, 실제 결제 금액은 주문 생성(4.7)이 다시 계산합니다.
+
+**담기** `POST /api/cart-items`
+
+요청 `{ "productId": 101, "quantity": 2 }` (수량 1 ~ 99)
+응답 `200`, `data`에 `{ "cartItemId": 12, "productId": 101, "quantity": 2 }`
+
+- 같은 상품이 이미 담겨 있으면 새 줄을 만들지 않고 **수량을 더합니다**. 응답의 `quantity`는 더한 뒤의 수량입니다.
+  새 줄이든 더하기든 `200`입니다.
+- 더한 수량이 99를 넘으면 `400`, `fields`에 `quantity`. 수량은 바뀌지 않습니다.
+- 상품 종류가 상한(`ttak.policy.cart-max-items`, 처음 값 100)만큼 차 있으면 새 상품은 `400`, `fields`에 `productId`. 이미 담긴 상품의 수량은 늘릴 수 있습니다.
+- 검사 순서: 상품 없음(404) → 자기 상품(409) → 판매 중이 아님(404) → 수량·종류 상한(400)
+
+**조회** `GET /api/cart-items`
+
+```json
+{
+  "success": true,
+  "data": {
+    "sellerGroups": [
+      {
+        "sellerId": 3,
+        "sellerName": "테스트공방",
+        "items": [
+          { "cartItemId": 13, "productId": 103, "name": "울 스카프", "price": 20000, "quantity": 1,
+            "amount": 20000, "shippingFee": 4000, "mainImageUrl": "/images/products/2026/12/c3d4.jpg", "orderable": false },
+          { "cartItemId": 12, "productId": 101, "name": "수제 가죽 지갑", "price": 10000, "quantity": 2,
+            "amount": 20000, "shippingFee": 3000, "mainImageUrl": "/images/products/2026/12/a1b2.jpg", "orderable": true },
+          { "cartItemId": 11, "productId": 102, "name": "가죽 벨트", "price": 5000, "quantity": 1,
+            "amount": 5000, "shippingFee": 2500, "mainImageUrl": null, "orderable": true }
+        ],
+        "itemAmount": 25000,
+        "shippingFee": 3000
+      }
+    ],
+    "totalAmount": 28000
+  },
+  "error": null
+}
+```
+
+- 판매자별로 묶습니다. 최근에 담은 상품의 판매자가 위, 묶음 안도 최근 것부터입니다. 상한이 있어서 페이징하지 않습니다.
+- `orderable`: 판매 중이고 판매자가 승인 상태면 `true`. 담은 뒤 판매가 중지·삭제되거나 판매자가 중지되면 `false`이고, 화면은 "구매 불가"로 보여줍니다.
+- `itemAmount`, `shippingFee`, `totalAmount`는 **주문할 수 있는 상품만** 계산합니다.
+- 판매자 묶음의 `shippingFee`는 그 판매자 상품 배송비 중 **가장 큰 값 하나**입니다 (POL-07). 주문할 수 있는 상품이 없으면 0입니다.
+
+**수량 변경** `PATCH /api/cart-items/{cartItemId}`
+
+요청 `{ "quantity": 5 }` (더하기가 아니라 이 수량으로 바꿈, 1 ~ 99)
+응답 `200`, `data`에 `{ "cartItemId": 12, "productId": 101, "quantity": 5 }`
+
+**빼기** `DELETE /api/cart-items/{cartItemId}` → 응답 `200`, `data`는 `null`
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_INPUT` | 400 | 수량이 1 ~ 99가 아님, 더한 수량이 99 초과(`quantity`), 장바구니 종류 상한(`productId`) |
+| `PRODUCT_NOT_FOUND` | 404 | (담기) 없거나, 판매 중이 아니거나, 판매자가 승인 상태가 아님 |
+| `CART_ITEM_NOT_FOUND` | 404 | (수량 변경, 빼기) 없거나 내 장바구니가 아님 |
+| `SELF_PURCHASE_NOT_ALLOWED` | 409 | (담기) 자기 상품 (POL-38) |
 
 ### 4.7 주문 생성
 

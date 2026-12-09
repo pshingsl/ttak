@@ -63,4 +63,12 @@ public class MoneyTest {
         assertThat(Money.ZERO.isPositive()).isFalse();
         assertThat(Money.ZERO.isNegative()).isFalse();
     }
+
+    @Test
+    @DisplayName("[POL-07] max는 둘 중 큰 금액, 같으면 그 금액")
+    void max() {
+        assertThat(Money.of(3_000).max(Money.of(2_500))).isEqualTo(Money.of(3_000));
+        assertThat(Money.of(0).max(Money.of(2_500))).isEqualTo(Money.of(2_500));
+        assertThat(Money.of(3_000).max(Money.of(3_000))).isEqualTo(Money.of(3_000));
+    }
 }

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- cart_item 테이블 SQL (ERD cart_item). 장바구니는 돈과 무관한 임시 데이터라 실제로 지운다 (ERD 0장 삭제 방식) -->
+<mapper namespace="com.ttak.order.mapper.CartItemMapper">
+
+    <resultMap id="cartItemMap" type="com.ttak.order.domain.CartItem">
+        <id property="cartItemId" column="cart_item_id"/>
+        <result property="memberId" column="member_id"/>
+        <result property="productId" column="product_id"/>
+        <result property="quantity" column="quantity"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <sql id="cartItemColumns">
+        cart_item_id, member_id, product_id, quantity, created_at
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="cartItemId">
+        INSERT INTO cart_item (member_id, product_id, quantity, created_at)
+        VALUES (#{memberId}, #{productId}, #{quantity}, #{createdAt})
+    </insert>
+
+    <!--
+      수량 더하기 (조건부 UPDATE, conventions.md 7장).
+      "읽고 → 자바에서 더하고 → 쓰기"로 하면, 같은 회원이 "담기"를 두 번 빨리 눌렀을 때
+      둘 다 2를 읽고 둘 다 3을 써서 하나가 사라진다(갱신 손실).
+      DB가 "지금 값 + amount"를 계산하면 두 번째 UPDATE는 첫 번째가 끝날 때까지 행 잠금을 기다린 뒤 바뀐 값에 더한다.
+      상한도 같은 문장에서 본다: 넘으면 0행 → 서비스가 400
+      &lt;= 는 XML에서 <= 를 쓰는 방법이다
+    -->
+    <update id="increaseQuantity">
+        UPDATE cart_item
+        SET quantity = quantity + #{amount}
+        WHERE member_id = #{memberId}
+        AND product_id = #{productId}
+        AND quantity + #{amount} &lt;= #{maxQuantity}
+    </update>
+
+    <!-- uk_cart_item_member_product (member_id, product_id)로 바로 찾는다 -->
+    <select id="findByMemberAndProduct" resultMap="cartItemMap">
+        SELECT <include refid="cartItemColumns"/>
+        FROM cart_item
+        WHERE member_id = #{memberId}
+        AND product_id = #{productId}
+    </select>
+
+    <select id="countByMemberId" resultType="int">
+        SELECT COUNT(*)
+        FROM cart_item
+        WHERE member_id = #{memberId}
+    </select>
+
+    <!--
+      내 장바구니. uk_cart_item_member_product의 앞 칸(member_id)으로 내 줄만 읽는다.
+      최대 100줄(설정값)이라 cart_item_id 정렬 비용은 작다
+    -->
+    <select id="findByMemberId" resultMap="cartItemMap">
+        SELECT <include refid="cartItemColumns"/>
+        FROM cart_item
+        WHERE member_id = #{memberId}
+        ORDER BY cart_item_id DESC
+    </select>
+
+    <select id="findMine" resultMap="cartItemMap">
+        SELECT <include refid="cartItemColumns"/>
+        FROM cart_item
+        WHERE cart_item_id = #{cartItemId}
+        AND member_id = #{memberId}
+    </select>
+
+    <!--
+      수량 변경: WHERE member_id = 나. 남의 장바구니 줄이면 0행 → 404 (api.md 1.4: 403이 아니라 404).
+      같은 수량으로 다시 보내도 1행으로 센다 (JDBC가 "찾은 행"을 세는 기본 설정, ProductMapper.changeStatus와 같음)
+    -->
+    <update id="changeQuantity">
+        UPDATE cart_item
+        SET quantity = #{quantity}
+        WHERE cart_item_id = #{cartItemId}
+        AND member_id = #{memberId}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM cart_item
+        WHERE cart_item_id = #{cartItemId}
+        AND member_id = #{memberId}
+    </delete>
+
+</mapper>

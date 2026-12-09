@@ -190,4 +190,44 @@
         AND s.status = 'APPROVED'
     </select>
 
+    <!-- ============================================================
+ 주문용 조회 (9-2 장바구니, 9-3 주문 생성).
+ 공개 조회와 달리 상태로 거르지 않는다: 장바구니는 판매 중지된 상품도 "주문 불가"로 보여줘야 한다.
+ 판매 가능 여부는 ProductForOrder.isOrderable()이 판단한다 (규칙은 도메인에, conventions.md 5장)
+ ============================================================ -->
+
+    <resultMap id="productForOrderRowMap" type="com.ttak.product.dto.ProductForOrderRow">
+        <constructor>
+            <arg column="product_id"       javaType="_long"/>
+            <arg column="seller_id"        javaType="_long"/>
+            <arg column="seller_member_id" javaType="_long"/>
+            <arg column="seller_name"      javaType="string"/>
+            <arg column="seller_status"    javaType="string"/>
+            <arg column="category_id"      javaType="_long"/>
+            <arg column="name"             javaType="string"/>
+            <arg column="price"            javaType="_long"/>
+            <arg column="shipping_fee"     javaType="_long"/>
+            <arg column="status"           javaType="string"/>
+            <arg column="storage_key"      javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      <foreach>: 목록을 IN (#{id}, #{id}, ...)로 펼친다. 값마다 #{}라서 SQL 인젝션이 없다 (${}를 쓰지 않음).
+      기본 키 IN이라 최대 100개(장바구니 상한)여도 기본 키로 바로 찾는다.
+      seller는 JOIN(필수: 상품에는 항상 판매자가 있다, fk_product_seller), 이미지는 LEFT JOIN
+    -->
+    <select id="findForOrder" resultMap="productForOrderRowMap">
+        SELECT p.product_id, p.seller_id, s.member_id AS seller_member_id, s.business_name AS seller_name,
+        s.status AS seller_status, p.category_id, p.name, p.price, p.shipping_fee, p.status,
+        pi.storage_key
+        FROM product p
+        JOIN seller s ON s.seller_id = p.seller_id
+        LEFT JOIN product_image pi ON pi.main_product_id = p.product_id
+        WHERE p.product_id IN
+        <foreach collection="productIds" item="productId" open="(" separator="," close=")">
+            #{productId}
+        </foreach>
+    </select>
+
 </mapper>
