@@ -18,8 +18,11 @@ import java.util.Optional;
  * 규칙 (순서대로 검사)
  *   1. 범위:      1 ~ maxBps (FEE_RATE_INVALID, 400)
  *   2. 시작:      지금보다 뒤 (FEE_RATE_START_IN_PAST, 409). 이미 들어간 주문의 요율이 바뀌지 않게
- *   3. 큰 변경:   지금 유효한 요율과 차이가 기준 이상이면 confirmLargeChange가 true여야 함 (FEE_RATE_LARGE_CHANGE, 409)
- *                 지금 유효한 요율이 없으면(새 카테고리의 첫 요율) 비교할 대상이 없어 건너뜀
+ *   3. 큰 변경:   새 요율이 시작하기 "직전"에 적용되는 요율(예약 요율 포함)과 차이가 기준 이상이면
+ *                 confirmLargeChange가 true여야 함 (FEE_RATE_LARGE_CHANGE, 409).
+ *                 그 순간 실제로 일어날 변화를 본다 (2026-12-10 결정, 9-7).
+ *                 예: 지금 12%, 1/1부터 20% 예약 → 2/1부터 13% 등록은 20% → 13%(7%p)라 확인 필요
+ *                 직전 요율이 없으면(새 카테고리의 첫 요율) 비교할 대상이 없어 건너뜀
  *   (같은 시작일 중복은 DB 유니크 uk_fee_rate_active가 막는다: 동시에 두 번 등록해도 하나만 됨)
  */
 public class FeeRateRegistrationPolicy {
@@ -44,12 +47,12 @@ public class FeeRateRegistrationPolicy {
      *
      * @param newRateBps         새 요율 (FeeRate로 바꾸기 전 숫자: 0이나 음수도 여기서 400으로 거른다)
      * @param validFrom          적용 시작
-     * @param currentRate        그 카테고리에 "지금" 유효한 요율. 없으면 빈 값 (첫 요율)
+     * @param previousRate       새 요율이 시작하기 직전에 적용되는 요율 (FeeRateQueryService.rateJustBefore). 없으면 빈 값
      * @param confirmLargeChange 관리자가 큰 변경을 확인했는지 (화면의 두 번째 요청)
      * @param now                지금 (Clock에서)
      * @return 검사를 통과한 요율 값 객체
      */
-    public FeeRate check(int newRateBps, LocalDateTime validFrom, Optional<FeeRate> currentRate,
+    public FeeRate check(int newRateBps, LocalDateTime validFrom, Optional<FeeRate> previousRate,
                          boolean confirmLargeChange, LocalDateTime now) {
         // 1. 범위. FeeRate 생성자는 0%~100%만 보므로, 정책 상한은 여기서 본다
         if (newRateBps < 1 || newRateBps > maxBps) {
@@ -62,12 +65,12 @@ public class FeeRateRegistrationPolicy {
             throw new BusinessException(ErrorCode.FEE_RATE_START_IN_PAST, "validFrom=" + validFrom);
         }
 
-        // 3. 큰 변경 확인. 지금 요율이 없으면(첫 요율) 건너뛴다
-        if (currentRate.isPresent() && !confirmLargeChange) {
-            int diff = Math.abs(newRate.basisPoints() - currentRate.get().basisPoints());
+        // 3. 큰 변경 확인. 직전 요율이 없으면(첫 요율) 건너뛴다
+        if (previousRate.isPresent() && !confirmLargeChange) {
+            int diff = Math.abs(newRate.basisPoints() - previousRate.get().basisPoints());
             if (diff >= confirmThresholdBps) {   // "5%p 이상" → 같을 때도 확인 (POL-03)
                 throw new BusinessException(ErrorCode.FEE_RATE_LARGE_CHANGE,
-                        "current=" + currentRate.get().basisPoints() + ", new=" + newRateBps);
+                        "previous=" + previousRate.get().basisPoints() + ", new=" + newRateBps);
             }
         }
 

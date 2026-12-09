@@ -23,6 +23,7 @@ public class AdminAuditLog {
 
     private static final int REASON_MAX = 500;   // DB VARCHAR(500)
     private static final String STATUS_KEY = "status";
+    private static final String RATE_KEY = "rateBps";
 
     private Long adminAuditLogId;
     private Long adminId;
@@ -58,6 +59,29 @@ public class AdminAuditLog {
             throw new IllegalArgumentException("reason은 " + REASON_MAX + "자를 넘을 수 없습니다");
         }
         log.reason = reason;
+        log.createdAt = Objects.requireNonNull(now, "now");
+        return log;
+    }
+
+    /**
+     * 수수료율 등록 기록 (FR-ADM-01, POL-36).
+     * before = {"rateBps": 직전 요율} (직전 요율이 없는 첫 요율이면 null)
+     * after  = {"categoryId": ..., "rateBps": ..., "validFrom": ...}
+     * 담는 키를 여기서 정한다 (클래스 주석: 무엇이든 넣을 수 있는 생성 메서드를 두지 않는다)
+     */
+    public static AdminAuditLog feeRateRegistered(long adminId, long feeRateId, long categoryId,
+                                                  Integer previousRateBps, int newRateBps,
+                                                  LocalDateTime validFrom, LocalDateTime now) {
+        AdminAuditLog log = new AdminAuditLog();
+        log.adminId = adminId;
+        log.actionType = AdminActionType.FEE_RATE_CHANGE;
+        log.targetType = AuditTargetType.FEE_RATE;
+        log.targetId = feeRateId;
+        log.beforeValue = previousRateBps == null ? null : Map.of(RATE_KEY, String.valueOf(previousRateBps));
+        log.afterValue = Map.of(
+                "categoryId", String.valueOf(categoryId),
+                RATE_KEY, String.valueOf(newRateBps),
+                "validFrom", Objects.requireNonNull(validFrom, "validFrom").toString());
         log.createdAt = Objects.requireNonNull(now, "now");
         return log;
     }
