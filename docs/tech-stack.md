@@ -270,6 +270,7 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 | V-10 | springdoc, WireMock, Apache POI의 Spring Boot 4.1 지원 | P2 추가 시 | ⬜ 미확인 |
 | V-11 | `mysql:8.0.42`, Caddy, Prometheus, Grafana 이미지가 ARM에서 도는지 | 배포 | ⬜ 미확인 |
 | V-12 | 카카오 리다이렉트 주소가 로컬과 DuckDNS 주소 모두에서 동작하는지 | 배포 | ⬜ 미확인 |
+| V-13 | Toss 테스트 키로 실제 결제 → 우리 승인 API | #9 9-8 | ✅ 2026-12-10. 결제창(SDK v2, API 개별 연동 키) → `POST /api/payments/confirm` → `APPROVED`. 같은 승인 두 번 → 같은 결과, 산 상품만 장바구니에서 제거, 내 주문 목록에 `APPROVED`, **100원 결제 승인됨**(상품 최소 가격 S-08 유지). 주문명 100자·orderId 규칙·조회 404 `NOT_FOUND_PAYMENT`는 Toss 문서로 확인 |
 
 V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스트 하나를 돌리면** 한 번에 확인된다. 프로젝트 뼈대를 만들 때 첫 작업으로 한다.
 ---
