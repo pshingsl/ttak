@@ -1,0 +1,86 @@
+package com.ttak.order;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * 주문 관련 테스트가 쓰는 데이터 도우미. API를 거치지 않고 DB에 바로 넣는다.
+ * (회원가입·판매자 승인·상품 등록은 각자의 테스트가 이미 확인했다. 여기서는 주문 테이블 확인에 필요한 최소한만)
+ *
+ * 각 메서드는 만든 행의 ID를 돌려준다. @Transactional 테스트 안에서 쓰면 테스트가 끝날 때 함께 되돌려진다.
+ */
+public class OrderTestData {
+
+    public static final String NOW = "2026-12-09 10:00:00";
+    private static final String FAKE_HASH = "$2a$10$abcdefghijklmnopqrstuvabcdefghijklmnopqrstuvwxyz012";
+
+    private final JdbcTemplate jdbcTemplate;
+
+    public OrderTestData(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public long member(String loginId) {
+        jdbcTemplate.update("""
+                INSERT INTO member (login_id, password_hash, nickname, status, created_at, updated_at)
+                VALUES (?, ?, '주문테스트', 'ACTIVE', ?, ?)
+                """, loginId, FAKE_HASH, NOW, NOW);
+        return lastId();
+    }
+
+    /** 승인된 판매자 (회원도 같이 만든다) */
+    public long seller(String loginId, String businessNumber) {
+        long memberId = member(loginId);
+        jdbcTemplate.update("""
+                INSERT INTO seller (member_id, business_number, business_name, status, approved_at, created_at, updated_at)
+                VALUES (?, ?, '주문공방', 'APPROVED', ?, ?, ?)
+                """, memberId, businessNumber, NOW, NOW, NOW);
+        return lastId();
+    }
+
+    /** 판매 중인 의류 상품 (10,000원, 배송비 3,000원) */
+    public long product(long sellerId) {
+        jdbcTemplate.update("""
+                INSERT INTO product (seller_id, category_id, name, price, shipping_fee, status, created_at, updated_at)
+                VALUES (?, 1, '주문 테스트 상품', 10000, 3000, 'ON_SALE', ?, ?)
+                """, sellerId, NOW, NOW);
+        return lastId();
+    }
+
+    /** 결제 대기(READY) 결제. orderNo는 Toss 규칙(영문·숫자·-·_ 6~64자)을 지킨다 */
+    public long readyPayment(long buyerMemberId, String orderNo, long totalAmount) {
+        jdbcTemplate.update("""
+                INSERT INTO payment (order_no, member_id, total_amount, receiver_name, receiver_phone, zip_code, address,
+                                     status, created_at, updated_at)
+                VALUES (?, ?, ?, '홍길동', '01000000000', '01234', '서울시 테스트구', 'READY', ?, ?)
+                """, orderNo, buyerMemberId, totalAmount, NOW, NOW);
+        return lastId();
+    }
+
+    /** 결제 전(PAYMENT_PENDING) 판매자별 주문 */
+    public long sellerOrder(long paymentId, long sellerId, long itemAmount, long shippingFee) {
+        jdbcTemplate.update("""
+                INSERT INTO seller_order (payment_id, seller_id, item_amount, shipping_fee, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 'PAYMENT_PENDING', ?, ?)
+                """, paymentId, sellerId, itemAmount, shippingFee, NOW, NOW);
+        return lastId();
+    }
+
+    /**
+     * 주문됨(ORDERED) 주문 상품. amount = unitPrice × quantity로 넣는다.
+     *
+     * sellerId: 9-1 약점 2 (나)로 생긴 칸. 판매자별 주문의 판매자이자 상품의 판매자여야 한다.
+     * 일부러 다른 값을 넣으면 복합 외래 키가 거부한다 (OrderTablesTest에서 확인)
+     */
+    public long orderItem(long sellerOrderId, long sellerId, long productId, long unitPrice, int quantity) {
+        jdbcTemplate.update("""
+                INSERT INTO order_item (seller_order_id, seller_id, product_id, product_name, unit_price, quantity, amount,
+                                        category_id, fee_rate_bps, status, created_at, updated_at)
+                VALUES (?, ?, ?, '주문 테스트 상품', ?, ?, ?, 1, 1200, 'ORDERED', ?, ?)
+                """, sellerOrderId, sellerId, productId, unitPrice, quantity, unitPrice * quantity, NOW, NOW);
+        return lastId();
+    }
+
+    public long lastId() {
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+}
