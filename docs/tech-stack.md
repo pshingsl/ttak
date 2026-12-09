@@ -122,7 +122,7 @@ Testcontainers 2.x부터 모듈 이름 앞에 `testcontainers-`가 붙는다. (`
 |---|---|---|
 | springdoc-openapi | Swagger 화면 | Ticksy에서 3.0.3을 Spring Boot 4.0으로 사용. 4.1 지원 버전은 추가할 때 확인 |
 | JaCoCo | 테스트 커버리지 | NFR-MNT-03 |
-| WireMock | Toss 응답을 흉내 내는 테스트 | 추가할 때 Spring Boot 4.1 지원 확인 |
+| WireMock | Toss 응답을 흉내 내는 테스트 | **9-4에서는 추가하지 않음.** 요청·응답 분류는 `MockRestServiceServer`(spring-test), 실제 제한 시간은 JDK 내장 `HttpServer`로 확인. 대사(#12)처럼 여러 응답을 차례로 흉내 내야 하면 그때 Spring Boot 4.1 지원 확인 후 추가 |
 | Apache POI | 엑셀 다운로드 | FR-STL-11 |
 
 ### 2.1 MySQL 8.0.42를 고른 이유

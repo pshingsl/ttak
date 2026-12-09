@@ -417,6 +417,8 @@ if (!schedule.isBookingOpen()) {
 - 앱 전체를 띄우는 통합 테스트는 `@SpringBootTest` 대신 **`@IntegrationTest`**를 붙입니다.
   `@ActiveProfiles("test")`를 빠뜨리면 내 PC에서는 `.env`의 진짜 비밀값을 읽어 통과하고, `.env`가 없는 GitHub Actions에서만 실패하기 때문입니다.
   `@IntegrationTest`는 `@SpringBootTest`, `@ActiveProfiles("test")`, `@Import(TestcontainersConfiguration.class)`를 한 번에 붙입니다.
+- 외부 API(Toss)는 인터페이스(`PgClient`) 뒤에 두고, 통합 테스트는 `@IntegrationTest`가 붙여 주는 가짜(`FakePgClient`)를 씁니다.
+  가짜는 모든 통합 테스트가 같이 쓰므로, 쓰는 테스트는 `@BeforeEach`에서 `reset()`합니다. 진짜 클라이언트는 `MockRestServiceServer`로 따로 테스트합니다 (9-4).
 - 지역 변수에 `var`를 쓰지 않고 타입을 적습니다. 코드를 읽을 때 타입이 바로 보이게 하기 위해서입니다.
 
 ```java
@@ -1263,3 +1265,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 3.2 | 2026-12-08 | 16장 환경변수 목록에 `IMAGE_STORAGE_DIR` (#8 8-2) |
 | 3.3 | 2026-12-08 | 16장: 관리자 계정의 옛 문장 삭제(1번 규칙과 반대), 환경변수 표에 `IMAGE_STORAGE_DIR`(3.2에서 빠짐), 정책 숫자에 데모 설정, 부록 yml을 실제 설정에 맞춤(`crypto` → `account-encryption`, 테스트 설정의 `spring:` 중복). 18장: 기준 데이터(카테고리, 초기 수수료율)는 마이그레이션에 (#8 8-1, 8-3) |
 | 3.4 | 2026-12-09 | 8장 `InvalidInputException`, 9장 입력값 범위에 장바구니 상품 종류 (#9 9-2) |
+| 3.5 | 2026-12-10 | 11장: 외부 API는 인터페이스 + 통합 테스트용 가짜(`FakePgClient`), 진짜 클라이언트는 `MockRestServiceServer` (#9 9-4) |
