@@ -97,4 +97,20 @@
         AND member_id = #{memberId}
     </delete>
 
+    <!--
+      이 결제로 산 상품을 장바구니에서 뺀다. 장바구니 줄 ID가 아니라 "상품"으로 지운다:
+      주문서를 만든 뒤 구매자가 장바구니 줄을 지웠다가 같은 상품을 다시 담았어도, 그 상품은 이미 산 것이다.
+      주문서에 없던 상품(주문서를 만든 뒤 새로 담은 것)은 남는다
+    -->
+    <delete id="deleteOrderedItems">
+        DELETE FROM cart_item
+        WHERE member_id = #{memberId}
+        AND product_id IN (
+        SELECT oi.product_id
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id = #{paymentId}
+        )
+    </delete>
+
 </mapper>

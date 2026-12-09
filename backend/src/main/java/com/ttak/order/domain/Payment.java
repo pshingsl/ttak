@@ -1,5 +1,7 @@
 package com.ttak.order.domain;
 
+import com.ttak.common.exception.ErrorCode;
+import com.ttak.common.exception.BusinessException;
 import com.ttak.common.money.Money;
 import lombok.Getter;
 
@@ -54,5 +56,78 @@ public class Payment {
         payment.createdAt = Objects.requireNonNull(now, "now");
         payment.updatedAt = now;
         return payment;
+    }
+
+    /** payment.failure_code VARCHAR(100) */
+    private static final int MAX_FAILURE_CODE_LENGTH = 100;
+
+    /**
+     * 승인 요청을 어떻게 처리할지 정한다 (api.md 4.8 2~4단계). 규칙을 어기면 예외.
+     *
+     * 순서가 중요하다
+     *   1. 이미 승인됨 → 같은 키면 그 결과 (금액은 보지 않는다: 이미 Toss가 이 금액으로 승인했다)
+     *   2. 이미 실패함 → 409. 새로 주문해야 한다
+     *   3. 금액이 다름 → 409 (FR-ORD-04). Toss를 부르기 전에 막는다
+     *   4. 키가 저장돼 있는데 다른 키 → 409 (9-4 약점 2). 같은 주문번호 = 같은 멱등키라 Toss가 무엇을 돌려줄지 모른다
+     */
+    public ConfirmDecision decideConfirm(String requestPaymentKey, Money requestAmount) {
+        switch (status) {
+            case APPROVED -> {
+                if (requestPaymentKey.equals(pgPaymentKey)) {
+                    return ConfirmDecision.ALREADY_APPROVED;
+                }
+                throw new BusinessException(ErrorCode.PAYMENT_KEY_MISMATCH, "orderNo=" + orderNo);
+            }
+            case FAILED -> throw new BusinessException(ErrorCode.PAYMENT_ALREADY_FAILED, "orderNo=" + orderNo);
+            case READY -> {
+                // 아래에서 판단
+            }
+            // P1에는 없는 상태. 생기면 환불(P2)을 만들 때 이 메서드도 고쳐야 한다는 신호
+            default -> throw new IllegalStateException("승인 요청을 처리할 수 없는 상태: " + status + ", orderNo=" + orderNo);
+        }
+
+        if (!totalAmount.equals(requestAmount)) {
+            throw new BusinessException(ErrorCode.PAYMENT_AMOUNT_MISMATCH, "orderNo=" + orderNo);
+        }
+        if (pgPaymentKey == null) {
+            return ConfirmDecision.REQUEST_APPROVAL;
+        }
+        if (!pgPaymentKey.equals(requestPaymentKey)) {
+            throw new BusinessException(ErrorCode.PAYMENT_KEY_MISMATCH, "orderNo=" + orderNo);
+        }
+        return ConfirmDecision.LOOKUP_FIRST;
+    }
+
+    /** 승인 요청 "직전"에 Toss 결제 키를 저장한다 (POL-39 1번). 결제 대기이고 키가 없을 때만 */
+    public void attachPaymentKey(String paymentKey, LocalDateTime now) {
+        if (status != PaymentStatus.READY || pgPaymentKey != null) {
+            throw new IllegalStateException("키를 저장할 수 없는 결제: status=" + status + ", orderNo=" + orderNo);
+        }
+        this.pgPaymentKey = Objects.requireNonNull(paymentKey, "paymentKey");
+        this.updatedAt = now;
+    }
+
+    /** T-02 승인. 승인 시각은 Toss 응답 값 (POL-25) */
+    public void approve(LocalDateTime pgApprovedAt, LocalDateTime now) {
+        changeStatus(PaymentStatus.APPROVED);
+        if (pgPaymentKey == null) {
+            throw new IllegalStateException("키 없이 승인할 수 없음 (ck_payment_approved): orderNo=" + orderNo);
+        }
+        this.approvedAt = Objects.requireNonNull(pgApprovedAt, "pgApprovedAt");
+        this.updatedAt = now;
+    }
+
+    /** T-03 실패. code는 Toss 에러 코드 또는 우리 코드(TTAK_...) */
+    public void fail(String code, LocalDateTime now) {
+        changeStatus(PaymentStatus.FAILED);
+        this.failureCode = code.length() > MAX_FAILURE_CODE_LENGTH ? code.substring(0, MAX_FAILURE_CODE_LENGTH) : code;
+        this.updatedAt = now;
+    }
+
+    private void changeStatus(PaymentStatus next) {
+        if (!status.canChangeTo(next)) {
+            throw new IllegalStateException("결제 상태 전이 불가: " + status + " → " + next + ", orderNo=" + orderNo);
+        }
+        this.status = next;
     }
 }

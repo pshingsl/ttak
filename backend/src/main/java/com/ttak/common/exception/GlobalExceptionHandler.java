@@ -58,7 +58,9 @@ public class GlobalExceptionHandler {
             // 판매자 신청: 같은 회원이 동시에 두 번 처음 신청한 경우 (API 4.3)
             "uk_seller_member", ErrorCode.SELLER_ALREADY_APPLIED,
             // 판매자 신청·재신청: 살아 있는 다른 판매자가 같은 사업자번호를 쓰는 경우 (API 4.3, E-02)
-            "uk_seller_active_business_number", ErrorCode.BUSINESS_NUMBER_DUPLICATED
+            "uk_seller_active_business_number", ErrorCode.BUSINESS_NUMBER_DUPLICATED,
+            // 결제 승인: 다른 주문에 이미 쓴 Toss 결제 키로 승인을 요청 (api.md 4.8, uk_payment_pg_payment_key)
+            "uk_payment_pg_payment_key", ErrorCode.PAYMENT_KEY_MISMATCH
     );
 
     /** MySQL 오류 메시지에서 제약 이름만 꺼낸다. 유니크, CHECK, 외래 키 순서. */
