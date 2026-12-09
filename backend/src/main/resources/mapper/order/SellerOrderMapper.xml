@@ -28,4 +28,31 @@
         AND status = 'PAYMENT_PENDING'
     </update>
 
+    <resultMap id="sellerOrderRowMap" type="com.ttak.order.dto.SellerOrderRow">
+        <constructor>
+            <arg column="seller_order_id" javaType="_long"/>
+            <arg column="seller_name"     javaType="string"/>
+            <arg column="status"          javaType="string"/>
+            <arg column="item_amount"     javaType="_long"/>
+            <arg column="shipping_fee"    javaType="_long"/>
+            <arg column="courier"         javaType="string"/>
+            <arg column="tracking_no"     javaType="string"/>
+            <arg column="shipped_at"      javaType="java.time.LocalDateTime"/>
+            <arg column="delivered_at"    javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      seller를 JOIN해서 상호를 읽는다. 화면에 보여줄 이름 하나라 seller 기능의 서비스를 거치지 않고 SQL에서 붙인다
+      (공개 상품 조회가 seller를 JOIN하는 것과 같은 방식, 약점 2). seller_order_id 순서 = 9-3에서 만든 순서
+    -->
+    <select id="findDetailsByPaymentId" resultMap="sellerOrderRowMap">
+        SELECT so.seller_order_id, s.business_name AS seller_name, so.status, so.item_amount, so.shipping_fee,
+        so.courier, so.tracking_no, so.shipped_at, so.delivered_at
+        FROM seller_order so
+        JOIN seller s ON s.seller_id = so.seller_id
+        WHERE so.payment_id = #{paymentId}
+        ORDER BY so.seller_order_id
+    </select>
+
 </mapper>

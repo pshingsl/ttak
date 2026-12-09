@@ -15,4 +15,29 @@
         #{categoryId}, #{feeRate}, #{status}, #{createdAt}, #{updatedAt})
     </insert>
 
+    <resultMap id="orderItemRowMap" type="com.ttak.order.dto.OrderItemRow">
+        <constructor>
+            <arg column="order_item_id"   javaType="_long"/>
+            <arg column="seller_order_id" javaType="_long"/>
+            <arg column="product_id"      javaType="_long"/>
+            <arg column="product_name"    javaType="string"/>
+            <arg column="unit_price"      javaType="_long"/>
+            <arg column="quantity"        javaType="_int"/>
+            <arg column="amount"          javaType="_long"/>
+            <arg column="status"          javaType="string"/>
+            <arg column="auto_confirm_at" javaType="java.time.LocalDateTime"/>
+            <arg column="confirmed_at"    javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- fee_rate_bps, category_id는 읽지 않는다 (구매자에게 보이지 않는 값, 9-6) -->
+    <select id="findByPaymentId" resultMap="orderItemRowMap">
+        SELECT oi.order_item_id, oi.seller_order_id, oi.product_id, oi.product_name, oi.unit_price, oi.quantity,
+        oi.amount, oi.status, oi.auto_confirm_at, oi.confirmed_at
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id = #{paymentId}
+        ORDER BY oi.order_item_id
+    </select>
+
 </mapper>

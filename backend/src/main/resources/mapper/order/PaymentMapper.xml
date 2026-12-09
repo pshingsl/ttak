@@ -89,4 +89,68 @@
         AND status = 'READY'
     </update>
 
+    <!-- ============================================================
+ 구매자 조회 (9-6). 보이는 상태는 PaymentStatus.visibleToBuyer()가 정해서 넘긴다 (규칙은 도메인에)
+ ============================================================ -->
+
+    <select id="findByIdAndMemberId" resultMap="paymentMap">
+        SELECT <include refid="paymentColumns"/>
+        FROM payment
+        WHERE payment_id = #{paymentId}
+        AND member_id = #{memberId}
+    </select>
+
+    <resultMap id="orderSummaryRowMap" type="com.ttak.order.dto.OrderSummaryRow">
+        <constructor>
+            <arg column="payment_id"         javaType="_long"/>
+            <arg column="order_no"           javaType="string"/>
+            <arg column="total_amount"       javaType="_long"/>
+            <arg column="status"             javaType="string"/>
+            <arg column="created_at"         javaType="java.time.LocalDateTime"/>
+            <arg column="approved_at"        javaType="java.time.LocalDateTime"/>
+            <arg column="first_product_name" javaType="string"/>
+            <arg column="item_count"         javaType="_int"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 목록과 개수가 같은 조건을 쓰게 한 곳에 둔다 -->
+    <sql id="buyerOrdersWhere">
+        WHERE p.member_id = #{memberId}
+        AND p.status IN
+        <foreach collection="statuses" item="status" open="(" separator="," close=")">
+            #{status}
+        </foreach>
+    </sql>
+
+    <!--
+      내 주문 목록. 최신순.
+      idx_payment_member_created (member_id, created_at)를 거꾸로 읽는다. InnoDB 보조 인덱스 끝에는 기본 키가 붙어 있어서
+      (member_id, created_at, payment_id) 순서로 정렬돼 있다 → ORDER BY까지 인덱스로 끝난다.
+      첫 상품 이름·줄 수는 한 페이지(최대 100건)의 결제마다 하위 쿼리로 구한다.
+      두 하위 쿼리 모두 uk_seller_order_payment_seller(payment_id 앞)와 order_item 외래 키 인덱스로 찾는다
+    -->
+    <select id="findBuyerOrders" resultMap="orderSummaryRowMap">
+        SELECT p.payment_id, p.order_no, p.total_amount, p.status, p.created_at, p.approved_at,
+        (SELECT oi.product_name
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id = p.payment_id
+        ORDER BY oi.order_item_id
+        LIMIT 1) AS first_product_name,
+        (SELECT COUNT(*)
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id = p.payment_id) AS item_count
+        FROM payment p
+        <include refid="buyerOrdersWhere"/>
+        ORDER BY p.created_at DESC, p.payment_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countBuyerOrders" resultType="long">
+        SELECT COUNT(*)
+        FROM payment p
+        <include refid="buyerOrdersWhere"/>
+    </select>
+
 </mapper>
