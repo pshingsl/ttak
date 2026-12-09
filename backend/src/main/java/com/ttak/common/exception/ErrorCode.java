@@ -36,6 +36,7 @@ public enum ErrorCode {
     BUSINESS_NUMBER_DUPLICATED(409, "이미 다른 판매자가 사용 중인 사업자번호입니다"),
     SELLER_NOT_PENDING(409, "승인 대기 중인 신청이 아닙니다"),
     SELF_PURCHASE_NOT_ALLOWED(409, "자기 상품은 구매할 수 없습니다"),
+    PRODUCT_NOT_ON_SALE(409, "판매 중이 아닌 상품이 들어 있습니다"),
     DEMO_PRODUCT_LIMIT(409, "데모 판매자는 상품을 더 등록할 수 없습니다"),
     DEMO_PRODUCT_PROTECTED(409, "데모 기본 상품은 삭제하거나 판매 중지할 수 없습니다"),
     FEE_RATE_START_IN_PAST(409, "수수료율 적용 시작은 지금 이후여야 합니다"),

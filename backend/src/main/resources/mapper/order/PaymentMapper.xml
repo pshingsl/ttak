@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- payment 테이블 SQL (ERD payment). 돈의 기록이라 지우지 않는다 -->
+<mapper namespace="com.ttak.order.mapper.PaymentMapper">
+
+    <!--
+      totalAmount는 Money: MoneyTypeHandler가 BIGINT로 바꾼다. status는 Enum: 이름(READY)으로 들어간다.
+      address_detail은 없을 수 있다. jdbcType=VARCHAR: 값이 null일 때 어떤 타입의 null인지 드라이버에 알려 준다.
+      pg_payment_key, approved_at, failure_code는 넣지 않는다 (9-5에서 채움 → 지금은 NULL)
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="paymentId">
+        INSERT INTO payment (order_no, member_id, total_amount,
+        receiver_name, receiver_phone, zip_code, address, address_detail,
+        status, created_at, updated_at)
+        VALUES (#{orderNo}, #{memberId}, #{totalAmount},
+        #{receiverName}, #{receiverPhone}, #{zipCode}, #{address}, #{addressDetail,jdbcType=VARCHAR},
+        #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+</mapper>

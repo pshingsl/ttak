@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- seller_order 테이블 SQL (ERD seller_order) -->
+<mapper namespace="com.ttak.order.mapper.SellerOrderMapper">
+
+    <!-- 배송 칸(courier ~ delivered_by_type)은 넣지 않는다: 결제 전 상태라 아직 없다 (ck_seller_order_shipped) -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="sellerOrderId">
+        INSERT INTO seller_order (payment_id, seller_id, item_amount, shipping_fee, status, created_at, updated_at)
+        VALUES (#{paymentId}, #{sellerId}, #{itemAmount}, #{shippingFee}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+</mapper>
