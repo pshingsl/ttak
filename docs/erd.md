@@ -15,11 +15,12 @@
 | 0.6 | 2026-11-28 | `seller_order`에 결제 전 상태 `PAYMENT_PENDING` 추가, `pg_payment_key` 저장 시점 변경 (상태 전이표 작성 중 발견). 배치 메타 테이블은 Flyway로 생성 |
 | 0.7 | 2026-11-28 | 금액·수량·요율 `CHECK` 제약 추가(E-01), 이미지를 업로드 시점에 판매자와 함께 기록(E-04), 사업자번호는 승인 대기·승인된 판매자끼리만 유니크(E-02), 정산 합계 저장을 0장 규칙의 예외로 명시(E-03), 반려 사유·검토자 컬럼, 배송 완료 처리자, 작업 기록 P1 (E-05), 암호문 저장 형식(E-06), 가격·배송비 상한(S-08), Refresh Token 로그인 묶음과 재사용 탐지(S-06), 데모 데이터 초기화를 삭제 원칙의 유일한 예외로 명시(S-10) (설계 재검토 1차). Toss 시각 저장(`payment.approved_at`, `pg_cancel.pg_canceled_at`), `pg_transaction.status` 설명 (Toss 테스트 확인 결과) |
 | 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
-| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1) |
+| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1), `expires_at`: 재발급한 토큰도 그때부터 14일 (사용할 때마다 연장, #6 6-4) |
 | 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
 | 1.1 | 2026-12-08 | `category` 기본 데이터, `product` 상태·이름·삭제 시각 CHECK, `product_image` 형식·연결 상태 CHECK, 대표 한 장 유니크, **(상품, 판매자) 복합 외래 키** (#8 8-1). `fee_rate`는 초기 요율과 `created_by` 문제를 정한 뒤 따로 |
 | 1.2 | 2026-12-08 | `fee_rate.created_by` NULL 허용(초기 요율), `ck_fee_rate_created_by` 결정 (적용은 V6) (#8 8-1 약점 1) |
 | 1.3 | 2026-12-09 | `fee_rate` V6: `created_by` 중복 줄 정리, 요율 CHECK는 1~10000(정책 상한 30%는 앱), `ck_fee_rate_canceled`, 초기 요율. `order_item.fee_rate_bps`도 1~10000 (#9 9-0) |
+| 1.4 | 2026-12-09 | V7 `cart_item`, V8 `payment`·`seller_order`·`order_item` 제약 이름과 CHECK. `payment.failure_code` 추가, Toss orderId 규칙 CHECK, 승인 상태 CHECK. `order_item.seller_id`와 복합 외래 키 2개, `uk_seller_order_id_seller` 추가 (판매자 불일치 방지, 9-1 약점 2) (#9 9-1) |
 
 ---
 
@@ -359,7 +360,7 @@ erDiagram
 **제약**: `ck_product_price` (100 ~ 1억), `ck_product_shipping_fee` (0 ~ 10만) (E-01, S-08),
 `ck_product_status` (`ON_SALE`, `STOPPED`, `DELETED`), `ck_product_name` (공백만은 안 됨),
 `ck_product_deleted_at` (`DELETED`면 `deleted_at`이 있고, 아니면 없음),
-`uk_product_id_seller (product_id, seller_id)` (아래 `product_image`의 복합 외래 키가 가리키는 대상)
+`uk_product_id_seller (product_id, seller_id)` (`product_image`와 `order_item`의 복합 외래 키가 가리키는 대상)
 
 **인덱스**: `(category_id, status)` — 상품 목록 조회 (NFR-PERF-07)
 
@@ -413,10 +414,11 @@ P1 화면에서는 대표 이미지 한 장만 올리고, 여러 장 올리기�
 | cart_item_id | BIGINT | PK | |
 | member_id | BIGINT | FK | |
 | product_id | BIGINT | FK | |
-| quantity | INT | NOT NULL | |
+| quantity | INT | NOT NULL | 수량 (1 ~ 99, E-01) |
 | created_at | DATETIME | NOT NULL | |
 
-**제약**: `UNIQUE (member_id, product_id)` — 같은 상품을 담으면 수량만 늘림, `CHECK (quantity BETWEEN 1 AND 99)` (E-01)
+**제약** (V7): `uk_cart_item_member_product (member_id, product_id)` — 같은 상품을 담으면 수량만 늘림, `ck_cart_item_quantity (1 ~ 99)` (E-01).
+가격은 저장하지 않음: 주문 때 서버가 상품의 지금 가격으로 다시 계산 (FR-ORD-04)
 
 ---
 
@@ -443,6 +445,8 @@ erDiagram
     order_item {
         BIGINT order_item_id PK
         BIGINT seller_order_id FK
+        BIGINT product_id FK
+        BIGINT seller_id FK
         BIGINT amount
         BIGINT category_id
         INT fee_rate_bps
@@ -486,14 +490,14 @@ erDiagram
 | pg_payment_key | VARCHAR(200) | UNIQUE, NULL | Toss paymentKey. **승인 요청 직전에 저장** (POL-39). 값이 있으면 승인을 요청한 적이 있는 결제 |
 | status | VARCHAR(30) | NOT NULL | `READY`, `APPROVED`, `PARTIAL_CANCELED`, `CANCELED`, `FAILED` |
 | approved_at | DATETIME | NULL | **Toss 응답의 `approvedAt`** 을 저장 (서버 시각 아님). Toss 거래 조회의 거래 시각과 같아서 대사 날짜가 어긋나지 않음 (POL-25) |
+| failure_code | VARCHAR(100) | NULL | Toss 실패 코드 (예: `REJECT_CARD_COMPANY`). `FAILED`일 때. 메시지는 저장하지 않음 (9-1에서 추가) |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**제약**: `CHECK (total_amount > 0)` (E-01)
+**제약** (V8, #9 9-1): `uk_payment_order_no`, `uk_payment_pg_payment_key`,
+`ck_payment_order_no` (Toss orderId 규칙: 영문·숫자·`-`·`_` 6~64자), `ck_payment_total_amount (> 0)`, `ck_payment_status`,
+`ck_payment_approved` (승인·일부 취소·전체 취소면 `approved_at`과 `pg_payment_key`가 있음)
 
-`order_no`의 유니크 제약이 같은 주문번호로 결제가 두 번 승인되는 것을 막는 마지막 방어선입니다.
-
-배송지는 결제 1건에 하나라서 `payment`에 둡니다. 판매자는 자기 판매자별 주문에 연결된 결제의 배송지를 봅니다.
-연락처와 주소는 개인정보라 로그에 남기지 않습니다(`conventions.md` 10장).
+**인덱스**: `idx_payment_member_created (member_id, created_at)` — 내 주문 목록 (9-6)
 
 ### seller_order (P1)
 
@@ -514,7 +518,13 @@ erDiagram
 | delivered_by_type | VARCHAR(30) | NULL | 배송 완료를 누가 처리했는지: `SELLER`, `ADMIN`. 관리자면 작업 기록에 관리자 ID가 남음 (E-05) |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**인덱스**: `(seller_id, status)` — 판매자 주문 관리 화면 (FR-DLV-03)
+**제약** (V8): `uk_seller_order_payment_seller (payment_id, seller_id)`,
+`uk_seller_order_id_seller (seller_order_id, seller_id)` — `order_item` 복합 외래 키가 가리키는 짝 (9-1 약점 2),
+`ck_seller_order_item_amount (> 0)`, `ck_seller_order_shipping_fee (>= 0, 주문 시점 기록이라 정책 범위는 두지 않음)`,
+`ck_seller_order_status`, `ck_seller_order_delivered_by`,
+`ck_seller_order_shipped` (발송·완료면 택배사·송장번호·발송 시각), `ck_seller_order_delivered` (완료면 완료 시각·처리자)
+
+**인덱스**: `idx_seller_order_seller_status (seller_id, status)` — 판매자 주문 관리 화면 (FR-DLV-03)
 
 ### order_item (P1)
 
@@ -525,9 +535,10 @@ erDiagram
 | order_item_id | BIGINT | PK | |
 | seller_order_id | BIGINT | FK | |
 | product_id | BIGINT | FK | |
+| seller_id | BIGINT | FK (복합) | 판매자. 상품·판매자별 주문과 같은 값이어야 함을 복합 외래 키가 확인 (9-1 약점 2) |
 | product_name | VARCHAR(100) | NOT NULL | 주문 시점 상품명 |
 | unit_price | BIGINT | NOT NULL | 주문 시점 가격 |
-| quantity | INT | NOT NULL | |
+| quantity | INT | NOT NULL | 수량 (1 ~ 99) |
 | amount | BIGINT | NOT NULL | `unit_price × quantity` |
 | category_id | BIGINT | NOT NULL | **주문 시점 카테고리** (POL-05) |
 | fee_rate_bps | INT | NOT NULL | **주문 시점 요율** (POL-05) |
@@ -538,11 +549,19 @@ erDiagram
 | confirm_type | VARCHAR(30) | NULL | `MANUAL`, `AUTO` |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**제약**: `CHECK (unit_price > 0)`, `CHECK (quantity BETWEEN 1 AND 99)`, `CHECK (amount = unit_price * quantity)`, `CHECK (fee_rate_bps BETWEEN 1 AND 10000)` (E-01)
+**제약** (V8): `ck_order_item_unit_price (> 0)`, `ck_order_item_quantity (1 ~ 99)`, `ck_order_item_amount (= unit_price × quantity)` (E-01),
+`ck_order_item_fee_rate (1 ~ 10000)`, `ck_order_item_status`, `ck_order_item_confirm_type`,
+`ck_order_item_confirmed` (확정이면 `confirmed_at`, `confirm_processed_at`, `confirm_type`이 있음. 확정 시각이 없으면 정산 기간에 넣을 수 없음, POL-16)
+
+**외래 키** (V8, 9-1 약점 2):
+`fk_order_item_seller_order (seller_order_id, seller_id) → seller_order (seller_order_id, seller_id)`,
+`fk_order_item_product (product_id, seller_id) → product (product_id, seller_id)`.
+두 외래 키가 `seller_id` 한 칸을 함께 써서 "상품의 판매자 = 판매자별 주문의 판매자"를 DB가 보장합니다.
+판매자 A의 판매자별 주문에 판매자 B의 상품이 들어가면 A가 B의 대금을 정산받기 때문입니다 (8-1 `product_image`와 같은 방식).
 
 `fee_rate_bps`는 DB에서 요율로 말이 되는 범위(1~10000)만 막습니다. 정책 상한(30%)은 수수료율을 등록할 때 등록 규칙이 설정값으로 검사합니다 (9-0, `fee_rate`와 같은 판단).
 
-**인덱스**: `(status, auto_confirm_at)` — 자동 구매 확정 배치가 "확정할 때가 된 항목"을 찾을 때 사용 (NFR-PERF-04)
+**인덱스**: `idx_order_item_status_auto_confirm (status, auto_confirm_at)` — 자동 구매 확정 배치가 "확정할 때가 된 항목"을 찾을 때 사용 (NFR-PERF-04)
 
 `category_id`는 외래 키를 걸지 않습니다. 주문 시점의 값을 그대로 보관하는 기록이라, 나중에 카테고리가 바뀌어도 영향을 받지 않아야 하기 때문입니다.
 
@@ -958,6 +977,3 @@ NFR-INT-02~04의 정합성 점검 쿼리는 이 테이블들을 기준으로 확
 | 미수금은 언제 갱신하나 | 저장하지 않고 계산 | POL-22, "미수금 계산" |
 | 로그인 방식 | 카카오(P1), 데모 계정(P1), 일반 회원가입(P2) | `member`, FR-AUTH |
 | 로그인 정보를 별도 테이블로 나눌지 | 나누지 않고 `member`에 두고 CHECK 제약으로 규칙을 지킴 | `member` |
-| 0.8 | 2026-12-03 | NULL을 허용하는 금액·요율 컬럼에 언제 NULL인지 정하는 `CHECK` 추가: `settlement_item.fee_rate_bps`, `reconciliation_result.our_amount`·`pg_amount` (#5 묶음 2-B 검토) |
-| 0.9 | 2026-12-07 | `refresh_token`: 관리자는 Refresh Token을 쓰지 않음을 명시 (#6 6-1), `expires_at`: 재발급한 토큰도 그때부터 14일 (사용할 때마다 연장, #6 6-4) |
-| 1.0 | 2026-12-08 | `seller`, `seller_account` 제약 이름과 CHECK 추가 (상태 값, 사업자번호 형식, 반려 사유, 승인 시각, `active_flag`, 암호문 최소 길이), `admin_audit_log`에 대상 인덱스 (#7-1) |
