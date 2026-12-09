@@ -113,6 +113,13 @@ ttak:
     max-size: 5MB                 # S-03 1번. spring.servlet.multipart.max-file-size와 같게
     url-prefix: /images/          # 화면에 보내는 주소의 앞부분. 저장소를 바꾸면 여기만 바꾼다
 
+  # Toss Payments (POL-30). 시크릿 키는 환경변수로만, 기본값 없음 (conventions.md 16장). 주소는 공개 값이라 직접 씀
+  toss:
+    base-url: https://api.tosspayments.com
+    secret-key: ${TOSS_SECRET_KEY}
+    connect-timeout: 3s                      # POL-30 연결
+    read-timeout: 10s                        # POL-30 응답 (결제 승인·단건 조회)
+
   # 데모 계정 (FR-AUTH-07, S-10). README에 공개하는 계정이라 비밀이 아니다 → 환경변수가 아니라 여기 둔다
   # 실서비스로 바뀌면 이 목록을 비우면 된다 (ERD 0장 "데모 데이터 초기화")
   demo:

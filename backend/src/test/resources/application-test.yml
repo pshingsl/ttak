@@ -33,6 +33,10 @@ ttak:
     keys:
       1: dGVzdC1vbmx5LWFjY291bnQta2V5LXYxLTAwMDAwMDA=
 
+  # 가짜 키. 통합 테스트는 FakePgClient를 써서 Toss를 부르지 않는다 (conventions.md 16장 유일한 예외)
+  toss:
+    secret-key: test_sk_fake_for_ci_only
+
   # 테스트가 올린 이미지는 build 폴더에 둔다 (gradlew clean으로 같이 지워지고, Git에 올라가지 않음)
   image:
     storage-dir: build/test-images
