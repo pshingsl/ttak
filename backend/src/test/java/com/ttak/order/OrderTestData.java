@@ -4,7 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 주문 관련 테스트가 쓰는 데이터 도우미. API를 거치지 않고 DB에 바로 넣는다.
- * (회원가입·판매자 승인·상품 등록은 각자의 테스트가 이미 확인했다. 여기서는 주문 테이블 확인에 필요한 최소한만)
+ * (회원가입·판매자 승인·상품 등록은 각자의 테스트가 이미 확인했다. 여기서는 주문 확인에 필요한 최소한만)
  *
  * 각 메서드는 만든 행의 ID를 돌려준다. @Transactional 테스트 안에서 쓰면 테스트가 끝날 때 함께 되돌려진다.
  */
@@ -37,12 +37,30 @@ public class OrderTestData {
         return lastId();
     }
 
+    /** 판매자의 회원 ID. 판매자 본인 토큰을 만들 때 (POL-38 자기 상품 구매 확인) */
+    public long memberIdOfSeller(long sellerId) {
+        return jdbcTemplate.queryForObject("SELECT member_id FROM seller WHERE seller_id = ?", Long.class, sellerId);
+    }
+
     /** 판매 중인 의류 상품 (10,000원, 배송비 3,000원) */
     public long product(long sellerId) {
+        return product(sellerId, 10_000, 3_000, "ON_SALE");
+    }
+
+    /** 가격·배송비·상태를 정한 상품. DELETED면 삭제 시각도 넣는다 (ck_product_deleted_at) */
+    public long product(long sellerId, long price, long shippingFee, String status) {
         jdbcTemplate.update("""
-                INSERT INTO product (seller_id, category_id, name, price, shipping_fee, status, created_at, updated_at)
-                VALUES (?, 1, '주문 테스트 상품', 10000, 3000, 'ON_SALE', ?, ?)
-                """, sellerId, NOW, NOW);
+                INSERT INTO product (seller_id, category_id, name, price, shipping_fee, status, deleted_at, created_at, updated_at)
+                VALUES (?, 1, '주문 테스트 상품', ?, ?, ?, ?, ?, ?)
+                """, sellerId, price, shippingFee, status, "DELETED".equals(status) ? NOW : null, NOW, NOW);
+        return lastId();
+    }
+
+    /** 장바구니 줄. API의 검사(판매 중, 자기 상품)를 거치지 않으니, 상태를 바꾼 뒤의 화면을 만들 때 쓴다 */
+    public long cartItem(long memberId, long productId, int quantity) {
+        jdbcTemplate.update("""
+                INSERT INTO cart_item (member_id, product_id, quantity, created_at) VALUES (?, ?, ?, ?)
+                """, memberId, productId, quantity, NOW);
         return lastId();
     }
 
@@ -67,9 +85,7 @@ public class OrderTestData {
 
     /**
      * 주문됨(ORDERED) 주문 상품. amount = unitPrice × quantity로 넣는다.
-     *
-     * sellerId: 9-1 약점 2 (나)로 생긴 칸. 판매자별 주문의 판매자이자 상품의 판매자여야 한다.
-     * 일부러 다른 값을 넣으면 복합 외래 키가 거부한다 (OrderTablesTest에서 확인)
+     * sellerId: 판매자별 주문의 판매자이자 상품의 판매자여야 한다 (복합 외래 키, 9-1 약점 2)
      */
     public long orderItem(long sellerOrderId, long sellerId, long productId, long unitPrice, int quantity) {
         jdbcTemplate.update("""

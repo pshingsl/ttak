@@ -82,6 +82,7 @@ ttak:
     payout-max-attempts: 3                   # POL-20
     fee-rate-max-bps: 3000                   # POL-03 (30%)
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
+    cart-max-items: 100                      # 장바구니 상품 종류 상한 (9-2, conventions.md 9장)
 
   # 로그인 시도·요청 수 제한 (S-02, NFR-SEC-10). 정책 숫자라 코드에 쓰지 않고 여기 둔다 (conventions.md 16장)
   auth-limit:

@@ -3,12 +3,13 @@ package com.ttak.product.mapper;
 import com.ttak.common.money.Money;
 import com.ttak.product.domain.Product;
 import com.ttak.product.domain.ProductStatus;
+import com.ttak.product.dto.ProductForOrderRow;
 import com.ttak.product.dto.PublicProductRow;
 import com.ttak.product.dto.SellerProductRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,4 +62,10 @@ public interface ProductMapper {
 
     /** 공개 상품 상세 (api.md 4.6-1). 목록과 같은 조건 */
     Optional<PublicProductRow> findPublicProduct(@Param("productId") long productId);
+
+    /**
+     * 주문용 상품 (9-2 장바구니, 9-3 주문 생성). 상태와 관계없이 읽는다: 판단은 ProductForOrder.isOrderable()
+     * @param productIds 비어 있으면 안 된다 (IN () 은 SQL 문법 오류). 서비스가 먼저 거른다
+     */
+    List<ProductForOrderRow> findForOrder(@Param("productIds") Collection<Long> productIds);
 }

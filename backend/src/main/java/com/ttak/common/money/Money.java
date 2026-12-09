@@ -26,9 +26,19 @@ public record Money(long value) {
         return new Money(Math.multiplyExact(value, multiplier));
     }
 
-    /** 부호를 바꾼다. 환불 차감 항목처럼 판매 금액을 음수로 기록할 때 쓴다. */
+    /**
+     * 부호를 바꾼다. 환불 차감 항목처럼 판매 금액을 음수로 기록할 때 쓴다.
+     */
     public Money negate() {
         return new Money(Math.negateExact(value));
+    }
+
+    /**
+     * 둘 중 큰 금액. 판매자별 배송비를 "가장 큰 배송비 하나"로 정할 때 쓴다 (POL-07, 9-2).
+     * value()로 꺼내 비교하지 않으려고 둔다: value()는 DB 저장·응답 DTO로 내보낼 때만 꺼낸다 (conventions.md 3장)
+     */
+    public Money max(Money other) {
+        return value >= other.value ? this : other;
     }
 
     public boolean isPositive() {

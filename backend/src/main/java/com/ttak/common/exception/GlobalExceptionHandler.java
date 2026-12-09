@@ -77,6 +77,16 @@ public class GlobalExceptionHandler {
         return respond(code);
     }
 
+    /**
+     * 서비스가 찾은 입력값 문제 → 400 + fields (InvalidInputException).
+     * BusinessException의 하위 클래스지만, Spring은 더 구체적인 타입의 핸들러를 먼저 고른다.
+     * 그래서 위 handleBusiness가 아니라 여기로 온다 (fields가 붙는다).
+     */
+    @ExceptionHandler(InvalidInputException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidInput(InvalidInputException e, HttpServletRequest request) {
+        return invalidInput(List.of(new FieldErrorResponse(e.getField(), e.getReason())), request);
+    }
+
     /** @Valid @RequestBody, @ModelAttribute 검증 실패. MethodArgumentNotValidException도 여기로 온다. */
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ApiResponse<Void>> handleBind(BindException e, HttpServletRequest request) {

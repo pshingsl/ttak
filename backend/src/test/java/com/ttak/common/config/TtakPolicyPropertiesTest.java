@@ -17,7 +17,8 @@ public class TtakPolicyPropertiesTest {
             "ttak.policy.delivery-min-days-after-ship=1",
             "ttak.policy.payout-max-attempts=3",
             "ttak.policy.fee-rate-max-bps=3000",
-            "ttak.policy.fee-rate-confirm-threshold-bps=500"
+            "ttak.policy.fee-rate-confirm-threshold-bps=500",
+            "ttak.policy.cart-max-items=100"
     };
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -49,7 +50,8 @@ public class TtakPolicyPropertiesTest {
                 // delivery-min-days-after-ship 빠뜨림: int였다면 조용히 0이 됐을 값
                 "ttak.policy.payout-max-attempts=3",
                 "ttak.policy.fee-rate-max-bps=3000",
-                "ttak.policy.fee-rate-confirm-threshold-bps=500"
+                "ttak.policy.fee-rate-confirm-threshold-bps=500",
+                "ttak.policy.cart-max-items=100"
         ).run(context -> assertThat(context).hasFailed());
     }
 
@@ -61,6 +63,7 @@ public class TtakPolicyPropertiesTest {
             "fee-rate-max-bps, 0",
             "fee-rate-max-bps, 10001",
             "fee-rate-confirm-threshold-bps, 0",
+            "cart-max-items, 0",
             "settlement-cycle, MONTHLY"
     })
     @DisplayName("[16장] 범위를 벗어난 값이나 없는 주기 이름이면 서버가 켜지지 않는다")
