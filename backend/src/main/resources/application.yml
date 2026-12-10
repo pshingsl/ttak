@@ -80,6 +80,7 @@ ttak:
     auto-confirm-days: 7                     # POL-09
     delivery-min-days-after-ship: 1          # POL-09
     payout-max-attempts: 3                   # POL-20
+    fee-vat-rate-bps: 0                      # POL-06 (수수료 부가세 0%로 시작. 10%면 1000)
     fee-rate-max-bps: 3000                   # POL-03 (30%)
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
     cart-max-items: 100                      # 장바구니 상품 종류 상한 (9-2, conventions.md 9장)

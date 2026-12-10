@@ -31,6 +31,10 @@ public record TtakPolicyProperties(
         @NotNull @Min(1)
         Integer payoutMaxAttempts,
 
+        /** 수수료 부가세율, bps. 0으로 시작하고 10%로 바꿀 때 1000 (POL-06) */
+        @NotNull @Min(0) @Max(10_000)
+        Integer feeVatRateBps,
+
         /** 수수료율 상한, bps (POL-03) */
         @NotNull @Min(1) @Max(10_000)
         Integer feeRateMaxBps,

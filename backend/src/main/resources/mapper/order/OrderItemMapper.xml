@@ -74,4 +74,51 @@
         WHERE seller_order_id = #{sellerOrderId}
     </select>
 
+    <!-- unitPrice·amount(Money)는 MoneyTypeHandler, feeRate(FeeRate)는 FeeRateTypeHandler, Enum은 이름으로 -->
+    <resultMap id="orderItemMap" type="com.ttak.order.domain.OrderItem">
+        <id property="orderItemId" column="order_item_id"/>
+        <result property="sellerOrderId" column="seller_order_id"/>
+        <result property="sellerId" column="seller_id"/>
+        <result property="productId" column="product_id"/>
+        <result property="productName" column="product_name"/>
+        <result property="unitPrice" column="unit_price"/>
+        <result property="quantity" column="quantity"/>
+        <result property="amount" column="amount"/>
+        <result property="categoryId" column="category_id"/>
+        <result property="feeRate" column="fee_rate_bps"/>
+        <result property="status" column="status"/>
+        <result property="autoConfirmAt" column="auto_confirm_at"/>
+        <result property="confirmedAt" column="confirmed_at"/>
+        <result property="confirmProcessedAt" column="confirm_processed_at"/>
+        <result property="confirmType" column="confirm_type"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <!--
+      내 주문 상품인지는 결제의 회원(p.member_id)으로 확인한다 (주문 상품 → 판매자별 주문 → 결제).
+      FOR UPDATE OF oi: 주문 상품 행만 잠근다 (MySQL 8 문법). OF가 없으면 JOIN한 판매자별 주문·결제 행까지 잠겨서,
+      관계없는 요청(같은 결제의 다른 판매자 발송 등)까지 기다리게 된다.
+    -->
+    <select id="findMineForUpdate" resultMap="orderItemMap">
+        SELECT oi.order_item_id, oi.seller_order_id, oi.seller_id, oi.product_id, oi.product_name, oi.unit_price,
+        oi.quantity, oi.amount, oi.category_id, oi.fee_rate_bps, oi.status, oi.auto_confirm_at, oi.confirmed_at,
+        oi.confirm_processed_at, oi.confirm_type, oi.created_at, oi.updated_at
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        JOIN payment p ON p.payment_id = so.payment_id
+        WHERE oi.order_item_id = #{orderItemId}
+        AND p.member_id = #{memberId}
+        FOR UPDATE OF oi
+    </select>
+
+    <!-- T-21·T-22. status = 'ORDERED' 조건이 전이 규칙이다 (구매자 확정과 자동 확정 중 한쪽만 성공, state-machines.md 3장) -->
+    <update id="confirm">
+        UPDATE order_item
+        SET status = #{status}, confirmed_at = #{confirmedAt}, confirm_processed_at = #{confirmProcessedAt},
+        confirm_type = #{confirmType}, updated_at = #{updatedAt}
+        WHERE order_item_id = #{orderItemId}
+        AND status = 'ORDERED'
+    </update>
+
 </mapper>

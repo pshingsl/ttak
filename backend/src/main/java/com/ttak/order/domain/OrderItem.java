@@ -1,5 +1,7 @@
 package com.ttak.order.domain;
 
+import com.ttak.common.exception.BusinessException;
+import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.money.FeeRate;
 import com.ttak.common.money.Money;
 import lombok.Getter;
@@ -28,7 +30,7 @@ public class OrderItem {
     private LocalDateTime autoConfirmAt;
     private LocalDateTime confirmedAt;
     private LocalDateTime confirmProcessedAt;
-    private String confirmType;
+    private ConfirmType  confirmType;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -55,5 +57,36 @@ public class OrderItem {
         item.createdAt = Objects.requireNonNull(now, "now");
         item.updatedAt = now;
         return item;
+    }
+
+
+    /**
+     * T-21 구매자의 구매 확정 (FR-CNF-01). 규칙상 확정 시각 = 처리 시각 = 지금 (POL-09).
+     *  - 판매자별 주문이 배송 완료(DELIVERED)가 아님: 409 ORDER_ITEM_NOT_DELIVERED
+     *  - 주문됨(ORDERED)이 아님 (환불 요청 중·환불됨, P2): 409 ORDER_ITEM_REFUND_IN_PROGRESS
+     * 이미 확정된 상품(CONFIRMED)은 서비스가 isConfirmed로 먼저 걸러 200으로 돌려준다 (10-4 결정)
+     *
+     * @param sellerOrderStatus 이 상품이 속한 판매자별 주문의 지금 상태 (배송은 판매자별 주문 단위)
+     */
+    public void confirmManually(SellerOrderStatus sellerOrderStatus, LocalDateTime now) {
+        Objects.requireNonNull(now, "now");
+        if (sellerOrderStatus != SellerOrderStatus.DELIVERED) {
+            throw new BusinessException(ErrorCode.ORDER_ITEM_NOT_DELIVERED,
+                    "orderItemId=" + orderItemId + ", sellerOrderStatus=" + sellerOrderStatus);
+        }
+        if (status != OrderItemStatus.ORDERED) {   // ORDERED → CONFIRMED만 허용 (T-21)
+            throw new BusinessException(ErrorCode.ORDER_ITEM_REFUND_IN_PROGRESS,
+                    "orderItemId=" + orderItemId + ", status=" + status);
+        }
+        this.status = OrderItemStatus.CONFIRMED;
+        this.confirmedAt = now;
+        this.confirmProcessedAt = now;
+        this.confirmType = ConfirmType.MANUAL;
+        this.updatedAt = now;
+    }
+
+    /** 이미 구매 확정됐는가 (구매자 확정·자동 확정 모두). 다시 온 요청은 200, 처음 값 그대로 (10-4 결정) */
+    public boolean isConfirmed() {
+        return status == OrderItemStatus.CONFIRMED;
     }
 }

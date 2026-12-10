@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /** order_item 테이블 SQL. SQL은 resources/mapper/order/OrderItemMapper.xml */
 @Mapper
@@ -36,4 +37,14 @@ public interface OrderItemMapper {
 
     /** 이 판매자별 주문의 자동 구매 확정 예정 시각 (배송 완료를 다시 요청했을 때 처음 값을 돌려주려고). 없으면 null */
     LocalDateTime findAutoConfirmAt(@Param("sellerOrderId") long sellerOrderId);
+
+
+    /**
+     * 구매자의 주문 상품을 읽으면서 그 행만 잠근다 (FOR UPDATE OF). 남의 주문이면 비어 있다 (404, api.md 1.4).
+     * 같은 상품의 구매자 확정과 자동 확정(10-5)이 동시에 오면 한쪽이 기다렸다가 바뀐 상태를 읽는다
+     */
+    Optional<OrderItem> findMineForUpdate(@Param("orderItemId") long orderItemId, @Param("memberId") long memberId);
+
+    /** T-21·T-22 구매 확정. 주문됨(ORDERED)인 행만 바뀐다. @return 바뀐 행 수 */
+    int confirm(OrderItem orderItem);
 }
