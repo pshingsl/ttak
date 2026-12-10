@@ -96,6 +96,25 @@ public class OrderTestData {
         return lastId();
     }
 
+    /**
+     * 결제 승인됨으로 바꾼다: 결제 APPROVED, 이 결제의 판매자별 주문 PAID (T-02, T-11).
+     * 승인 흐름 자체는 9-5 테스트가 확인했다. 여기서는 "결제된 주문" 데이터를 빨리 만드는 용도
+     */
+    public void approvePayment(long paymentId) {
+        jdbcTemplate.update("""
+                UPDATE payment SET status = 'APPROVED', pg_payment_key = ?, approved_at = ? WHERE payment_id = ?
+                """, "tgen_testdata_" + paymentId, NOW, paymentId);
+        jdbcTemplate.update("UPDATE seller_order SET status = 'PAID' WHERE payment_id = ?", paymentId);
+    }
+
+    /** 결제 거절됨으로 바꾼다: 결제 FAILED, 이 결제의 판매자별 주문 CANCELED (T-03, T-12) */
+    public void failPayment(long paymentId) {
+        jdbcTemplate.update("""
+                UPDATE payment SET status = 'FAILED', failure_code = 'REJECT_CARD_COMPANY' WHERE payment_id = ?
+                """, paymentId);
+        jdbcTemplate.update("UPDATE seller_order SET status = 'CANCELED' WHERE payment_id = ?", paymentId);
+    }
+
     public long lastId() {
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
