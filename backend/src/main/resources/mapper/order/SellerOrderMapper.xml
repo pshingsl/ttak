@@ -115,4 +115,47 @@
         <include refid="sellerOrdersWhere"/>
     </select>
 
+    <!-- itemAmount·shippingFee(Money)는 MoneyTypeHandler, status·courier(Enum)는 이름으로 자동 변환 -->
+    <resultMap id="sellerOrderMap" type="com.ttak.order.domain.SellerOrder">
+        <id property="sellerOrderId" column="seller_order_id"/>
+        <result property="paymentId" column="payment_id"/>
+        <result property="sellerId" column="seller_id"/>
+        <result property="itemAmount" column="item_amount"/>
+        <result property="shippingFee" column="shipping_fee"/>
+        <result property="status" column="status"/>
+        <result property="courier" column="courier"/>
+        <result property="trackingNo" column="tracking_no"/>
+        <result property="shippedAt" column="shipped_at"/>
+        <result property="deliveredAt" column="delivered_at"/>
+        <result property="deliveredByType" column="delivered_by_type"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <!--
+      FOR UPDATE: 읽은 행에 쓰기 잠금을 건다 (잠금 읽기).
+      [왜 잠그나] MySQL 기본 격리 수준(REPEATABLE READ)에서 보통 SELECT는 트랜잭션의 첫 읽기 시점 사진(스냅샷)을 본다.
+      잠그지 않고 읽은 뒤 UPDATE가 0행이면, 다시 SELECT해도 같은 사진이라 "다른 요청이 무엇으로 바꿨는지" 볼 수 없다.
+      잠그고 읽으면 항상 최신 값을 읽고, 같은 주문의 두 번째 요청은 첫 요청이 커밋할 때까지 기다린 뒤 바뀐 값을 읽는다.
+      기본 키 + seller_id 조건이라 잠기는 행은 하나다.
+    -->
+    <select id="findByIdAndSellerIdForUpdate" resultMap="sellerOrderMap">
+        SELECT seller_order_id, payment_id, seller_id, item_amount, shipping_fee, status, courier, tracking_no,
+        shipped_at, delivered_at, delivered_by_type, created_at, updated_at
+        FROM seller_order
+        WHERE seller_order_id = #{sellerOrderId}
+        AND seller_id = #{sellerId}
+        FOR UPDATE
+    </select>
+
+    <!-- T-13. status = 'PAID' 조건이 전이 규칙이다 (CLAUDE.md: 상태 변경 UPDATE는 현재 상태를 조건에) -->
+    <update id="ship">
+        UPDATE seller_order
+        SET status = #{status}, courier = #{courier}, tracking_no = #{trackingNo},
+        shipped_at = #{shippedAt}, updated_at = #{updatedAt}
+        WHERE seller_order_id = #{sellerOrderId}
+        AND seller_id = #{sellerId}
+        AND status = 'PAID'
+    </update>
+
 </mapper>

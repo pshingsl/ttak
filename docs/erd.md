@@ -22,6 +22,7 @@
 | 1.3 | 2026-12-09 | `fee_rate` V6: `created_by` 중복 줄 정리, 요율 CHECK는 1~10000(정책 상한 30%는 앱), `ck_fee_rate_canceled`, 초기 요율. `order_item.fee_rate_bps`도 1~10000 (#9 9-0) |
 | 1.4 | 2026-12-09 | V7 `cart_item`, V8 `payment`·`seller_order`·`order_item` 제약 이름과 CHECK. `payment.failure_code` 추가, Toss orderId 규칙 CHECK, 승인 상태 CHECK. `order_item.seller_id`와 복합 외래 키 2개, `uk_seller_order_id_seller` 추가 (판매자 불일치 방지, 9-1 약점 2) (#9 9-1) |
 | 1.5 | 2026-12-10 | V9 `settlement_item`: 제약 이름, 연결 칸·금액식·부호·배송비 수수료 없음·정산 ID CHECK, 판매자 일치 복합 외래 키, `order_item.uk_order_item_id_seller`. 정산 외래 키는 #11 V10 (#10 10-0) |
+| 1.6 | 2026-12-10 | `seller_order.courier`는 택배사 코드 목록 (#10 10-2) |
 
 ---
 
@@ -512,7 +513,7 @@ erDiagram
 | item_amount | BIGINT | NOT NULL | 상품 금액 합계 |
 | shipping_fee | BIGINT | NOT NULL | |
 | status | VARCHAR(30) | NOT NULL | `PAYMENT_PENDING`, `PAID`, `SHIPPED`, `DELIVERED`, `CANCELED`. 결제 실패 시 `CANCELED` |
-| courier | VARCHAR(30) | NULL | 택배사 (FR-DLV-01) |
+| courier | VARCHAR(30) | NULL | 택배사 코드 `CJ`, `HANJIN`, `LOTTE`, `EPOST`, `LOGEN` (FR-DLV-01, 앱의 `Courier` Enum이 지킴, 10-2) |
 | tracking_no | VARCHAR(50) | NULL | 송장번호 |
 | shipped_at | DATETIME | NULL | |
 | delivered_at | DATETIME | NULL | 자동 구매 확정 기준 (POL-09) |

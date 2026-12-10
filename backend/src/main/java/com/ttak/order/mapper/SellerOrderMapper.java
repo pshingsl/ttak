@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /** seller_order 테이블 SQL. SQL은 resources/mapper/order/SellerOrderMapper.xml */
 @Mapper
@@ -37,6 +38,16 @@ public interface SellerOrderMapper {
                                                  @Param("paymentStatuses") List<PaymentStatus> paymentStatuses,
                                                  @Param("size") int size,
                                                  @Param("offset") long offset);
+
+    /**
+     * 내 판매자별 주문을 읽으면서 그 행을 잠근다 (SELECT ... FOR UPDATE). 트랜잭션이 끝날 때까지
+     * 같은 주문의 다른 발송 요청은 기다린다. 남의 주문이면 비어 있다 (404, api.md 1.4)
+     */
+    Optional<SellerOrder> findByIdAndSellerIdForUpdate(@Param("sellerOrderId") long sellerOrderId,
+                                                       @Param("sellerId") long sellerId);
+
+    /** T-13 발송. 결제 완료(PAID)인 행만 바뀐다. @return 바뀐 행 수 (0이면 이미 다른 상태) */
+    int ship(SellerOrder sellerOrder);
 
     /** 위 목록의 전체 건수 (같은 조건) */
     long countSellerOrders(@Param("sellerId") long sellerId,
