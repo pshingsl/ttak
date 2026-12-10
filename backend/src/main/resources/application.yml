@@ -85,6 +85,11 @@ ttak:
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
     cart-max-items: 100                      # 장바구니 상품 종류 상한 (9-2, conventions.md 9장)
 
+  # 배치 실행 시각 (api.md 3.9). 테스트에서는 scheduler-enabled: false (application-test.yml)
+  batch:
+    scheduler-enabled: true
+    purchase-auto-confirm-cron: "0 10 0 * * *"   # 자동 구매 확정: 매일 00:10 (초 분 시 일 월 요일)
+
   # 로그인 시도·요청 수 제한 (S-02, NFR-SEC-10). 정책 숫자라 코드에 쓰지 않고 여기 둔다 (conventions.md 16장)
   auth-limit:
     login-max-failures: 5          # 아이디+IP로 이만큼 연속 실패하면 잠금

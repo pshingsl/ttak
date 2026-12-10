@@ -261,7 +261,7 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 | V-01 | **Oracle 무료 ARM 서버를 실제로 만들 수 있는지** (자리가 없어서 생성이 안 되는 경우가 흔함) | 지금 | ⬜ 미확인 |
 | V-02 | Spring Boot 4.1.3 + MyBatis Starter 4.1.0 + `batch-jdbc` + Java 21로 서버가 켜지는지 | 프로젝트 생성 | ✅ 2026-11-30. 서버 시작, `/actuator/health` 200, `/actuator/prometheus` 401 |
 | V-03 | Flyway + MySQL 8.0.42로 마이그레이션이 되는지 (무료판의 오래된 DB 버전 지원 정책, `flyway-mysql` 모듈) | 프로젝트 생성 | ✅ 2026-11-30. `V1` 적용, `flyway_schema_history` 기록 확인. 무료판에서 8.0.42 경고·오류 없음 |
-| V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | 🔶 2026-11-30. `BATCH_*` 테이블 생성 확인 (Spring Batch 6 원본 `schema-mysql.sql` 사용). 실행 이력은 첫 Job을 만들 때 확인 |
+| V-04 | Spring Batch 메타데이터 테이블이 DB에 생기고 실행 이력이 남는지 | 프로젝트 생성 | ✅ 2026-12-11. `BATCH_*` 테이블 생성(11-30) + 첫 Job(`purchaseAutoConfirmJob`) 실행 이력이 `BATCH_JOB_INSTANCE`에 남는 것을 테스트로 확인 (#10 10-5) |
 | V-05 | IntelliJ 2025.1에서 Gradle 프로젝트가 정상으로 불러와지는지 | 프로젝트 생성 | ✅ 2026-11-30. Gradle 9.9.3 불러오기, IntelliJ에서 실행 |
 | V-06 | Testcontainers로 `mysql:8.0.42`를 띄우는 테스트가 Windows Docker Desktop에서 도는지 | 프로젝트 생성 | ✅ 2026-12-01 (로컬). `mysql:8.0.42` 컨테이너, Flyway V1 적용, `contextLoads` 통과. 처음 실행은 `build/test-results`의 깨진 임시 파일 때문에 `EOFException`·`NoSuchFileException`으로 실패 → `gradlew --stop` 후 `build` 삭제하고 다시 실행해 해결. GitHub Actions(`.env` 없음)에서도 통과 ✅ 2026-12-01 |
 | V-07 | jjwt 0.12.5, spring-dotenv 5.1.0이 Spring Boot 4.1에서 동작하는지 (Ticksy는 4.0.6) | 프로젝트 생성 | ✅ spring-dotenv 2026-11-30 (`backend/.env`의 DB 값을 읽음). jjwt 2026-12-07 (HS256 발급·검증, 우리 Clock으로 만료 확인. 서명 없는 토큰, 다른 키, 내용 조작, exp 없는 토큰 거부, #6 6-2) |
