@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- settlement_item 테이블 SQL (ERD settlement_item, V9). 정산의 원장이라 금액을 고치지 않는다 -->
+<mapper namespace="com.ttak.settlement.mapper.SettlementItemMapper">
+
+    <!--
+      Money는 MoneyTypeHandler, FeeRate는 FeeRateTypeHandler, Enum은 이름으로 바뀐다.
+      settlement_id, adjustment_id, source_settlement_id는 넣지 않는다 (만들 때는 항상 NULL, V9 주석)
+    -->
+    <insert id="insertSale" useGeneratedKeys="true" keyProperty="settlementItemId">
+        INSERT INTO settlement_item (seller_id, item_type, order_item_id, sale_amount, fee_amount, fee_vat_amount,
+        settle_amount, fee_rate_bps, confirmed_at, origin_period_start, status, created_at, updated_at)
+        VALUES (#{sellerId}, #{itemType}, #{orderItemId}, #{saleAmount}, #{feeAmount}, #{feeVatAmount},
+        #{settleAmount}, #{feeRate}, #{confirmedAt}, #{originPeriodStart}, #{status}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <!--
+      배송비 항목: 이미 있으면 아무것도 하지 않는다 (POL-07).
+      ON DUPLICATE KEY UPDATE settlement_item_id = settlement_item_id
+        → uk_settlement_item_seller_order_type (seller_order_id, item_type)에 걸리면 INSERT 대신 "아무것도 안 바꾸는 UPDATE"
+      [INSERT IGNORE를 쓰지 않는 이유] IGNORE는 중복뿐 아니라 CHECK 위반·외래 키 위반도 경고로 바꾸고 넘어간다.
+        금액이 틀린 행이 조용히 버려지면 정산이 빠진다. 이 방식은 중복만 넘어가고 나머지 위반은 그대로 예외가 난다.
+      [동시 확정] 같은 판매자별 주문의 두 상품이 동시에 확정되면, 서비스가 판매자별 주문 행을 먼저 잠가서 한 줄로 세운다.
+        잠금 없이 두 트랜잭션이 이 문장을 동시에 실행하면 MySQL에서 교착(데드락)이 날 수 있다.
+      fee_rate_bps는 NULL (배송비에는 요율이 없다, ck_settlement_item_fee_rate)
+    -->
+    <insert id="insertShippingFeeIfAbsent">
+        INSERT INTO settlement_item (seller_id, item_type, seller_order_id, sale_amount, fee_amount, fee_vat_amount,
+        settle_amount, fee_rate_bps, confirmed_at, origin_period_start, status, created_at, updated_at)
+        VALUES (#{sellerId}, #{itemType}, #{sellerOrderId}, #{saleAmount}, #{feeAmount}, #{feeVatAmount},
+        #{settleAmount}, NULL, #{confirmedAt}, #{originPeriodStart}, #{status}, #{createdAt}, #{updatedAt})
+        ON DUPLICATE KEY UPDATE settlement_item_id = settlement_item_id
+    </insert>
+
+</mapper>

@@ -420,6 +420,8 @@ if (!schedule.isBookingOpen()) {
   `@IntegrationTest`는 `@SpringBootTest`, `@ActiveProfiles("test")`, `@Import(TestcontainersConfiguration.class)`를 한 번에 붙입니다.
 - 외부 API(Toss)는 인터페이스(`PgClient`) 뒤에 두고, 통합 테스트는 `@IntegrationTest`가 붙여 주는 가짜(`FakePgClient`)를 씁니다.
   가짜는 모든 통합 테스트가 같이 쓰므로, 쓰는 테스트는 `@BeforeEach`에서 `reset()`합니다. 진짜 클라이언트는 `MockRestServiceServer`로 따로 테스트합니다 (9-4).
+- **시계(`TestClock`)를 움직이는 테스트는 `@BeforeEach`에서 `clock.reset(...)`을 먼저 하고, 토큰은 요청할 때마다 만듭니다.**
+  `TestClock`은 모든 통합 테스트가 같이 쓰고, `JwtProvider`는 이 시계로 만료(30분)를 계산합니다. `setUp`에서 만든 토큰은 테스트 안에서 시계를 하루 옮기면 만료되어 401이 나고, 결과가 테스트 실행 순서에 따라 달라집니다 (#10 10-3).
 - 지역 변수에 `var`를 쓰지 않고 타입을 적습니다. 코드를 읽을 때 타입이 바로 보이게 하기 위해서입니다.
 
 ```java
@@ -1271,3 +1273,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 3.5 | 2026-12-10 | 11장: 외부 API는 인터페이스 + 통합 테스트용 가짜(`FakePgClient`), 진짜 클라이언트는 `MockRestServiceServer` (#9 9-4) |
 | 3.6 | 2026-12-10 | 9장: 요청 DTO에 기본형을 쓰지 않음 (Jackson 3 `FAIL_ON_NULL_FOR_PRIMITIVES`, #9 9-7) |
 | 3.7 | 2026-12-10 | 18장: NULL 가능 칸의 CHECK는 `IS NOT NULL`을 함께 씀 (#10 10-0) |
+| 3.8 | 2026-12-11 | 11장: 시계를 움직이는 테스트는 `clock.reset` 먼저, 토큰은 요청마다 (#10 10-3) |

@@ -16,6 +16,7 @@ public class TtakPolicyPropertiesTest {
             "ttak.policy.auto-confirm-days=7",
             "ttak.policy.delivery-min-days-after-ship=1",
             "ttak.policy.payout-max-attempts=3",
+            "ttak.policy.fee-vat-rate-bps=0",
             "ttak.policy.fee-rate-max-bps=3000",
             "ttak.policy.fee-rate-confirm-threshold-bps=500",
             "ttak.policy.cart-max-items=100"
@@ -38,6 +39,7 @@ public class TtakPolicyPropertiesTest {
             assertThat(policy.settlementCycle()).isEqualTo(SettlementCycle.WEEKLY);
             assertThat(policy.autoConfirmDays()).isEqualTo(7);
             assertThat(policy.feeRateMaxBps()).isEqualTo(3000);
+            assertThat(policy.feeVatRateBps()).isZero();
         });
     }
 
@@ -49,6 +51,7 @@ public class TtakPolicyPropertiesTest {
                 "ttak.policy.auto-confirm-days=7",
                 // delivery-min-days-after-ship 빠뜨림: int였다면 조용히 0이 됐을 값
                 "ttak.policy.payout-max-attempts=3",
+                "ttak.policy.fee-vat-rate-bps=0",
                 "ttak.policy.fee-rate-max-bps=3000",
                 "ttak.policy.fee-rate-confirm-threshold-bps=500",
                 "ttak.policy.cart-max-items=100"
@@ -60,6 +63,8 @@ public class TtakPolicyPropertiesTest {
             "auto-confirm-days, 0",
             "delivery-min-days-after-ship, -1",
             "payout-max-attempts, 0",
+            "fee-vat-rate-bps, -1",
+            "fee-vat-rate-bps, 10001",
             "fee-rate-max-bps, 0",
             "fee-rate-max-bps, 10001",
             "fee-rate-confirm-threshold-bps, 0",
