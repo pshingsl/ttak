@@ -21,6 +21,7 @@
 | 1.2 | 2026-12-08 | `fee_rate.created_by` NULL 허용(초기 요율), `ck_fee_rate_created_by` 결정 (적용은 V6) (#8 8-1 약점 1) |
 | 1.3 | 2026-12-09 | `fee_rate` V6: `created_by` 중복 줄 정리, 요율 CHECK는 1~10000(정책 상한 30%는 앱), `ck_fee_rate_canceled`, 초기 요율. `order_item.fee_rate_bps`도 1~10000 (#9 9-0) |
 | 1.4 | 2026-12-09 | V7 `cart_item`, V8 `payment`·`seller_order`·`order_item` 제약 이름과 CHECK. `payment.failure_code` 추가, Toss orderId 규칙 CHECK, 승인 상태 CHECK. `order_item.seller_id`와 복합 외래 키 2개, `uk_seller_order_id_seller` 추가 (판매자 불일치 방지, 9-1 약점 2) (#9 9-1) |
+| 1.5 | 2026-12-10 | V9 `settlement_item`: 제약 이름, 연결 칸·금액식·부호·배송비 수수료 없음·정산 ID CHECK, 판매자 일치 복합 외래 키, `order_item.uk_order_item_id_seller`. 정산 외래 키는 #11 V10 (#10 10-0) |
 
 ---
 
@@ -558,6 +559,7 @@ erDiagram
 `fk_order_item_product (product_id, seller_id) → product (product_id, seller_id)`.
 두 외래 키가 `seller_id` 한 칸을 함께 써서 "상품의 판매자 = 판매자별 주문의 판매자"를 DB가 보장합니다.
 판매자 A의 판매자별 주문에 판매자 B의 상품이 들어가면 A가 B의 대금을 정산받기 때문입니다 (8-1 `product_image`와 같은 방식).
+`uk_order_item_id_seller (order_item_id, seller_id)` (V9): 정산 항목의 복합 외래 키가 가리키는 짝 (#10 10-0).
 
 `fee_rate_bps`는 DB에서 요율로 말이 되는 범위(1~10000)만 막습니다. 정책 상한(30%)은 수수료율을 등록할 때 등록 규칙이 설정값으로 검사합니다 (9-0, `fee_rate`와 같은 판단).
 
@@ -679,8 +681,8 @@ erDiagram
   그래야 배송비 중복은 막으면서 다른 상품의 구매 확정은 실패하지 않습니다.
 
 **제약**
-- `UNIQUE (order_item_id, item_type)` — 같은 주문 상품의 판매 항목이 두 번 생기지 않음
-- `UNIQUE (seller_order_id, item_type)` — 배송비 항목이 두 번 생기지 않음
+- `uk_settlement_item_order_item_type (order_item_id, item_type)` — 같은 주문 상품의 판매 항목이 두 번 생기지 않음
+- `uk_settlement_item_seller_order_type (seller_order_id, item_type)` — 배송비 항목이 두 번 생기지 않음
 
 두 제약 모두 `NULL`은 중복으로 보지 않기 때문에, 해당하지 않는 종류의 항목에는 영향이 없습니다.
 
@@ -693,10 +695,20 @@ erDiagram
   ```
   배송비에는 수수료가 붙지 않고(POL-07), 조정·이월은 요율로 계산하지 않습니다.
   코드에서도 `SettlementItem`은 항목 종류별 생성 메서드로만 만듭니다 (`conventions.md` 3장).
+  
+- `ck_settlement_item_link` — 종류마다 연결 칸이 정확히 하나 (위 "항목 종류" 표의 연결 컬럼)
+- `ck_settlement_item_settle_amount` — `settle_amount = sale_amount - fee_amount - fee_vat_amount`
+- `ck_settlement_item_sign` — 판매·배송비는 판매 금액 양수·수수료 0 이상, 환불 차감은 반대. 조정·이월은 #11·P2에서 정함
+- `ck_settlement_item_shipping_no_fee` — 배송비 항목은 수수료·부가세 0 (POL-07)
+- `ck_settlement_item_settled` — `SETTLED`면 `settlement_id`가 있고, 아니면 없음
+- `ck_settlement_item_type`, `ck_settlement_item_status`
+- **판매자 일치 (복합 외래 키)**: `fk_settlement_item_order_item (order_item_id, seller_id) → order_item`, `fk_settlement_item_seller_order (seller_order_id, seller_id) → seller_order`. 판매자 A의 판매 대금이 B에게 정산되는 것을 DB가 막음 (#10 10-0)
+- **나중에 거는 외래 키**: `settlement_id`, `source_settlement_id` → #11 V10, `adjustment_id` → P2 조정 테이블
 
 **인덱스**
-- `(status, confirmed_at, seller_id)` — 1차 확정 배치가 "마감 이전이고 아직 정산되지 않은 항목"을 판매자별로 모을 때 사용 (POL-16, NFR-PERF-01)
-- `(seller_id, status)` — 판매자별 미수금과 다음 정산 예정 금액 계산 (아래 "미수금 계산")
+
+- `idx_settlement_item_status_confirmed_seller (status, confirmed_at, seller_id)` — 1차 확정 배치가 "마감 이전이고 아직 정산되지 않은 항목"을 판매자별로 모을 때 사용 (POL-16, NFR-PERF-01)
+- `idx_settlement_item_seller_status (seller_id, status)` — 판매자별 미수금과 다음 정산 예정 금액 계산 (아래 "미수금 계산")
 
 **상태 변경**: 정산 배치가 가져갈 때와 관리자 환불이 예약할 때 모두 `WHERE status = 'PAYABLE'` 조건을 건 UPDATE로 바꿉니다. 먼저 처리한 쪽만 성공합니다. (POL-12, NFR-INT-05)
 
