@@ -115,6 +115,26 @@ public class OrderTestData {
         jdbcTemplate.update("UPDATE seller_order SET status = 'CANCELED' WHERE payment_id = ?", paymentId);
     }
 
+    /** 발송 상태로 (ck_seller_order_shipped: 택배사·송장번호·발송 시각) */
+    public void markShipped(long sellerOrderId, String shippedAt) {
+        jdbcTemplate.update("""
+                UPDATE seller_order SET status = 'SHIPPED', courier = 'CJ', tracking_no = '123456789012', shipped_at = ?
+                WHERE seller_order_id = ?""", shippedAt, sellerOrderId);
+    }
+
+    /**
+     * 배송 완료 상태로 (ck_seller_order_delivered) + 주문 상품마다 자동 확정 예정 시각.
+     * 발송 칸이 없으면 CHECK에 걸리므로 발송 칸도 함께 채운다
+     */
+    public void markDelivered(long sellerOrderId, String deliveredAt, String autoConfirmAt) {
+        jdbcTemplate.update("""
+                UPDATE seller_order SET status = 'DELIVERED', courier = 'CJ', tracking_no = '123456789012',
+                       shipped_at = '2026-12-01 09:00:00', delivered_at = ?, delivered_by_type = 'SELLER'
+                WHERE seller_order_id = ?""", deliveredAt, sellerOrderId);
+        jdbcTemplate.update("UPDATE order_item SET auto_confirm_at = ? WHERE seller_order_id = ?", autoConfirmAt,
+                sellerOrderId);
+    }
+
     public long lastId() {
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
