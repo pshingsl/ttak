@@ -4,6 +4,7 @@ import com.ttak.common.exception.InvalidInputException;
 import com.ttak.common.response.ApiResponse;
 import com.ttak.common.response.PageResponse;
 import com.ttak.order.domain.SellerOrderStatus;
+import com.ttak.order.dto.SellerOrderDeliverResponse;
 import com.ttak.order.dto.SellerOrderShipRequest;
 import com.ttak.order.dto.SellerOrderShipResponse;
 import com.ttak.order.dto.SellerOrderSummaryResponse;
@@ -61,5 +62,16 @@ public class SellerOrderController {
                                                      @Valid @RequestBody SellerOrderShipRequest request) {
         return ApiResponse.ok(sellerOrderService.ship(sellerId, sellerOrderId,
                 request.courierCode(), request.trackingNo()));
+    }
+
+
+    /**
+     * 배송 완료 처리 (FR-DLV-02, api.md 4.10). 요청 본문 없음. 200 OK.
+     * 발송 후 24시간이 지나야 한다 (POL-09, 10-3 결정). 이미 배송 완료면 200, 처음 값 그대로
+     */
+    @PostMapping("/{sellerOrderId}/deliver")
+    public ApiResponse<SellerOrderDeliverResponse> deliver(@CurrentSeller long sellerId,
+                                                           @PathVariable long sellerOrderId) {
+        return ApiResponse.ok(sellerOrderService.deliverBySeller(sellerId, sellerOrderId));
     }
 }

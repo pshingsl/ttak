@@ -139,12 +139,25 @@
       잠그고 읽으면 항상 최신 값을 읽고, 같은 주문의 두 번째 요청은 첫 요청이 커밋할 때까지 기다린 뒤 바뀐 값을 읽는다.
       기본 키 + seller_id 조건이라 잠기는 행은 하나다.
     -->
-    <select id="findByIdAndSellerIdForUpdate" resultMap="sellerOrderMap">
-        SELECT seller_order_id, payment_id, seller_id, item_amount, shipping_fee, status, courier, tracking_no,
+
+    <sql id="sellerOrderColumns">
+        seller_order_id, payment_id, seller_id, item_amount, shipping_fee, status, courier, tracking_no,
         shipped_at, delivered_at, delivered_by_type, created_at, updated_at
+    </sql>
+
+    <select id="findByIdAndSellerIdForUpdate" resultMap="sellerOrderMap">
+        SELECT <include refid="sellerOrderColumns"/>
         FROM seller_order
         WHERE seller_order_id = #{sellerOrderId}
         AND seller_id = #{sellerId}
+        FOR UPDATE
+    </select>
+
+    <!-- 관리자용 (판매자 조건 없음). 잠그는 이유는 위와 같다 -->
+    <select id="findByIdForUpdate" resultMap="sellerOrderMap">
+        SELECT <include refid="sellerOrderColumns"/>
+        FROM seller_order
+        WHERE seller_order_id = #{sellerOrderId}
         FOR UPDATE
     </select>
 
@@ -156,6 +169,16 @@
         WHERE seller_order_id = #{sellerOrderId}
         AND seller_id = #{sellerId}
         AND status = 'PAID'
+    </update>
+
+
+    <!-- T-14. status = 'SHIPPED' 조건이 전이 규칙이다. delivered_by_type(Enum)은 이름(SELLER, ADMIN)으로 저장 -->
+    <update id="deliver">
+        UPDATE seller_order
+        SET status = #{status}, delivered_at = #{deliveredAt}, delivered_by_type = #{deliveredByType},
+        updated_at = #{updatedAt}
+        WHERE seller_order_id = #{sellerOrderId}
+        AND status = 'SHIPPED'
     </update>
 
 </mapper>

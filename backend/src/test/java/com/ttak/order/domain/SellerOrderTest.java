@@ -20,6 +20,8 @@ class SellerOrderTest {
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 12, 9, 10, 0);
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 10, 9, 0);
     private static final String TRACKING = "123456789012";
+    private static final DeliveryPolicy POLICY = new DeliveryPolicy(1, 7);
+    private static final LocalDateTime ONE_DAY_LATER = NOW.plusDays(1);
 
     @Test
     @DisplayName("[T-13] 결제 완료 주문을 발송하면 SHIPPED, 택배사·송장번호·발송 시각이 기록된다")
@@ -69,6 +71,67 @@ class SellerOrderTest {
         ReflectionTestUtils.setField(order, "status", SellerOrderStatus.DELIVERED);   // 배송 완료 메서드는 10-3
 
         assertThat(order.isShippedWith(Courier.CJ, TRACKING)).isFalse();
+    }
+
+    // =================================================================
+    // 배송 완료 (T-14, 10-3)
+    // =================================================================
+
+    @Test
+    @DisplayName("[T-14] 판매자: 발송 24시간 뒤 배송 완료하면 DELIVERED, 완료 시각과 처리자(SELLER)가 기록된다")
+    void deliverBySeller() {
+        SellerOrder order = shipped();
+
+        order.deliverBySeller(ONE_DAY_LATER, POLICY);
+
+        assertThat(order.getStatus()).isEqualTo(SellerOrderStatus.DELIVERED);
+        assertThat(order.getDeliveredAt()).isEqualTo(ONE_DAY_LATER);
+        assertThat(order.getDeliveredByType()).isEqualTo(DeliveredByType.SELLER);
+        assertThat(order.isDelivered()).isTrue();
+    }
+
+    @Test
+    @DisplayName("[POL-09] 판매자: 발송 24시간 전이면 409 DELIVERY_TOO_EARLY, 상태는 그대로")
+    void sellerTooEarly() {
+        SellerOrder order = shipped();
+
+        assertError(() -> order.deliverBySeller(ONE_DAY_LATER.minusSeconds(1), POLICY), ErrorCode.DELIVERY_TOO_EARLY);
+        assertThat(order.getStatus()).isEqualTo(SellerOrderStatus.SHIPPED);
+        assertThat(order.getDeliveredAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("[T-14, E-05] 관리자: 발송 직후에도 바로 배송 완료, 처리자는 ADMIN")
+    void deliverByAdmin() {
+        SellerOrder order = shipped();
+
+        order.deliverByAdmin(NOW.plusMinutes(1));
+
+        assertThat(order.getStatus()).isEqualTo(SellerOrderStatus.DELIVERED);
+        assertThat(order.getDeliveredByType()).isEqualTo(DeliveredByType.ADMIN);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SellerOrderStatus.class, names = "SHIPPED", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("[T-14] 발송 상태가 아니면 판매자·관리자 모두 409 SELLER_ORDER_NOT_SHIPPED (시간 검사보다 먼저)")
+    void deliverRequiresShipped(SellerOrderStatus status) {
+        SellerOrder bySeller = inStatus(status);
+        SellerOrder byAdmin = inStatus(status);
+
+        assertError(() -> bySeller.deliverBySeller(ONE_DAY_LATER, POLICY), ErrorCode.SELLER_ORDER_NOT_SHIPPED);
+        assertError(() -> byAdmin.deliverByAdmin(ONE_DAY_LATER), ErrorCode.SELLER_ORDER_NOT_SHIPPED);
+        assertThat(bySeller.getStatus()).isEqualTo(status);
+    }
+
+    private static SellerOrder shipped() {
+        SellerOrder order = inStatus(SellerOrderStatus.PAID);
+        order.ship(Courier.CJ, TRACKING, NOW);
+        return order;
+    }
+
+    private static void assertError(Runnable action, ErrorCode expected) {
+        assertThatThrownBy(action::run)
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(expected));
     }
 
     /**
