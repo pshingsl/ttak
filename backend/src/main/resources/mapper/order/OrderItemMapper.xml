@@ -17,16 +17,16 @@
 
     <resultMap id="orderItemRowMap" type="com.ttak.order.dto.OrderItemRow">
         <constructor>
-            <arg column="order_item_id"   javaType="_long"/>
+            <arg column="order_item_id" javaType="_long"/>
             <arg column="seller_order_id" javaType="_long"/>
-            <arg column="product_id"      javaType="_long"/>
-            <arg column="product_name"    javaType="string"/>
-            <arg column="unit_price"      javaType="_long"/>
-            <arg column="quantity"        javaType="_int"/>
-            <arg column="amount"          javaType="_long"/>
-            <arg column="status"          javaType="string"/>
+            <arg column="product_id" javaType="_long"/>
+            <arg column="product_name" javaType="string"/>
+            <arg column="unit_price" javaType="_long"/>
+            <arg column="quantity" javaType="_int"/>
+            <arg column="amount" javaType="_long"/>
+            <arg column="status" javaType="string"/>
             <arg column="auto_confirm_at" javaType="java.time.LocalDateTime"/>
-            <arg column="confirmed_at"    javaType="java.time.LocalDateTime"/>
+            <arg column="confirmed_at" javaType="java.time.LocalDateTime"/>
         </constructor>
     </resultMap>
 
@@ -38,6 +38,21 @@
         JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
         WHERE so.payment_id = #{paymentId}
         ORDER BY oi.order_item_id
+    </select>
+
+    <!--
+    판매자 주문 목록의 주문 상품들. fk_order_item_seller_order (seller_order_id, seller_id)의 인덱스를 앞 칸으로 쓴다.
+    fee_rate_bps, category_id는 읽지 않는다 (목록에 쓰지 않는 값)
+    -->
+    <select id="findBySellerOrderIds" resultMap="orderItemRowMap">
+        SELECT order_item_id, seller_order_id, product_id, product_name, unit_price, quantity,
+        amount, status, auto_confirm_at, confirmed_at
+        FROM order_item
+        WHERE seller_order_id IN
+        <foreach collection="sellerOrderIds" item="sellerOrderId" open="(" separator="," close=")">
+            #{sellerOrderId}
+        </foreach>
+        ORDER BY order_item_id
     </select>
 
 </mapper>
