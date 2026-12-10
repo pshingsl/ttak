@@ -89,4 +89,39 @@ public class OrderItem {
     public boolean isConfirmed() {
         return status == OrderItemStatus.CONFIRMED;
     }
+
+    /**
+     * 자동 구매 확정 대상인가 (T-22 조건, FR-CNF-02): 주문됨(ORDERED)이고 자동 확정 예정 시각이 기준 시각 이하.
+     * 배치가 대상을 고른 뒤 잠그기 전에 구매자가 먼저 확정했으면 여기서 거짓이 되어 건너뛴다.
+     *
+     * @param cutoff 기준 시각 = 실행 인자 targetDate의 00:00 (배치는 "지금"을 구하지 않는다, POL-28)
+     */
+    public boolean isAutoConfirmableAt(LocalDateTime cutoff) {
+        Objects.requireNonNull(cutoff, "cutoff");
+        return status == OrderItemStatus.ORDERED
+                && autoConfirmAt != null
+                && !autoConfirmAt.isAfter(cutoff);
+    }
+
+    /**
+     * T-22 자동 구매 확정 (FR-CNF-02, FR-CNF-03, POL-09).
+     * 확정 시각 = 규칙상 시각(auto_confirm_at), 처리 시각 = 실제로 처리한 시각. 배치가 늦게 돌아도 확정 시각은 바뀌지 않는다.
+     * 판매자별 주문이 배송 완료가 아니면 409 ORDER_ITEM_NOT_DELIVERED (자동 확정 시각은 배송 완료 때만 생겨서, 나면 데이터가 어긋난 것)
+     * 부르기 전에 isAutoConfirmableAt으로 대상인지 확인한다
+     */
+    public void confirmAutomatically(SellerOrderStatus sellerOrderStatus, LocalDateTime processedAt) {
+        Objects.requireNonNull(processedAt, "processedAt");
+        if (status != OrderItemStatus.ORDERED || autoConfirmAt == null) {
+            throw new IllegalStateException("자동 확정 대상이 아님: orderItemId=" + orderItemId + ", status=" + status);
+        }
+        if (sellerOrderStatus != SellerOrderStatus.DELIVERED) {
+            throw new BusinessException(ErrorCode.ORDER_ITEM_NOT_DELIVERED,
+                    "orderItemId=" + orderItemId + ", sellerOrderStatus=" + sellerOrderStatus);
+        }
+        this.status = OrderItemStatus.CONFIRMED;
+        this.confirmedAt = autoConfirmAt;
+        this.confirmProcessedAt = processedAt;
+        this.confirmType = ConfirmType.AUTO;
+        this.updatedAt = processedAt;
+    }
 }

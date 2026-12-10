@@ -19,7 +19,7 @@ com.ttak
 ├── member          회원, 카카오 로그인
 ├── seller          판매자 등록, 승인, 계좌
 ├── product         상품
-├── order           장바구니, 결제, 판매자별 주문, 주문 상품
+├── order           장바구니, 결제, 판매자별 주문, 주문 상품, 발송·배송 완료, 구매 확정, 자동 구매 확정 배치
 ├── delivery        발송, 배송 완료
 ├── confirm         구매 확정, 자동 구매 확정
 ├── refund          환불
@@ -46,7 +46,7 @@ member
 | 폴더 | 들어가는 것 | 있는 기능 |
 |---|---|---|
 | `client` | 외부 API 호출 (Toss, 모의 은행, 카카오) | `order`, `refund`, `payout`, `reconciliation`, `member` |
-| `batch` | Spring Batch Job, Step | `confirm`, `settlement`, `payout`, `reconciliation` |
+| `batch` | Spring Batch Job, Step | `order`, `settlement`, `payout`, `reconciliation` |
 
 예시: `settlement`
 
@@ -1032,7 +1032,7 @@ GRAFANA_ADMIN_PASSWORD=<원하는 비밀번호>
 
 | 배치 | Job 이름 | 패키지 |
 |---|---|---|
-| 자동 구매 확정 | `purchaseAutoConfirmJob` | `confirm/batch` |
+| 자동 구매 확정 | `purchaseAutoConfirmJob` | `order/batch` |
 | 정산 1차 확정 | `settlementFirstConfirmJob` | `settlement/batch` |
 | 정산 2차 확정 | `settlementSecondConfirmJob` | `settlement/batch` |
 | 지급 | `payoutJob` | `payout/batch` |
@@ -1067,6 +1067,7 @@ Job 이름은 관리자 수동 실행 주소와 Spring Batch 실행 이력(`BATC
 - **판매자 한 명의 처리를 트랜잭션 하나로 합니다.** (POL-29) 한 판매자가 실패해도 다른 판매자는 계속 처리합니다.
 - 실패한 판매자는 건너뛰고 `settlement_failure`에 원인을 남깁니다. 다음 실행 때 다시 처리 대상이 됩니다.
 - 구현 방식(chunk 크기 1 + 건너뛰기, 또는 판매자별 서비스 호출)은 뼈대를 만들 때 정하고, 정한 이유를 `docs/decisions/`에 남깁니다.
+  → **정함: Tasklet + 대상마다 서비스 호출, Tasklet에는 트랜잭션 관리자를 주지 않음** (`docs/decisions/0003`, #10 10-5)
 
 ### 처리 대상 읽기
 
@@ -1274,3 +1275,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 3.6 | 2026-12-10 | 9장: 요청 DTO에 기본형을 쓰지 않음 (Jackson 3 `FAIL_ON_NULL_FOR_PRIMITIVES`, #9 9-7) |
 | 3.7 | 2026-12-10 | 18장: NULL 가능 칸의 CHECK는 `IS NOT NULL`을 함께 씀 (#10 10-0) |
 | 3.8 | 2026-12-11 | 11장: 시계를 움직이는 테스트는 `clock.reset` 먼저, 토큰은 요청마다 (#10 10-3) |
+| 3.9 | 2026-12-11 | 1장·17장: 발송·배송 완료·구매 확정·자동 확정 배치는 `order` 패키지 (실제 구조에 맞춤). 17장: 배치 실패 격리 방식 결정 (ADR 0003) (#10 10-5) |
