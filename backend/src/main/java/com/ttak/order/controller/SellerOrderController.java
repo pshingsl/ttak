@@ -1,0 +1,46 @@
+package com.ttak.order.controller;
+
+import com.ttak.common.exception.InvalidInputException;
+import com.ttak.common.response.ApiResponse;
+import com.ttak.common.response.PageResponse;
+import com.ttak.order.domain.SellerOrderStatus;
+import com.ttak.order.dto.SellerOrderSummaryResponse;
+import com.ttak.order.service.SellerOrderQueryService;
+import com.ttak.seller.controller.CurrentSeller;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 판매자 주문 관리 API (api.md 3.5). /api/seller/** 라서 승인된 판매자만 (SellerAccessInterceptor).
+ * 발송(10-2)·배송 완료(10-3)도 이 컨트롤러에 추가한다.
+ */
+@RestController
+@RequestMapping("/api/seller/orders")
+@RequiredArgsConstructor
+public class SellerOrderController {
+
+    private final SellerOrderQueryService sellerOrderQueryService;
+
+    /**
+     * 내 판매자별 주문 목록 (FR-DLV-03, api.md 4.9-1). status 없으면 모든 상태.
+     * status=PAYMENT_PENDING은 400: 결제 전 주문은 판매자에게 보이지 않는다 (10-1).
+     * 없는 상태 이름(status=abc)은 enum 변환 실패라 GlobalExceptionHandler가 400으로 바꾼다.
+     */
+    @GetMapping
+    public ApiResponse<PageResponse<SellerOrderSummaryResponse>> myOrders(
+            @CurrentSeller long sellerId,
+            @RequestParam(required = false) SellerOrderStatus status,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "0 이상이어야 합니다") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "1 이상이어야 합니다")
+            @Max(value = 100, message = "100 이하여야 합니다") int size) {
+        if (status != null && !status.isListableBySeller()) {
+            throw new InvalidInputException("status", "결제 전 주문은 조회할 수 없습니다");
+        }
+        return ApiResponse.ok(sellerOrderQueryService.getMyOrders(sellerId, status, page, size));
+    }
+}

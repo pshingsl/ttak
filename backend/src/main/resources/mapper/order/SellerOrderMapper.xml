@@ -55,4 +55,64 @@
         ORDER BY so.seller_order_id
     </select>
 
+    <resultMap id="sellerOrderSummaryRowMap" type="com.ttak.order.dto.SellerOrderSummaryRow">
+        <constructor>
+            <arg column="seller_order_id" javaType="_long"/>
+            <arg column="order_no"        javaType="string"/>
+            <arg column="status"          javaType="string"/>
+            <arg column="item_amount"     javaType="_long"/>
+            <arg column="shipping_fee"    javaType="_long"/>
+            <arg column="paid_at"         javaType="java.time.LocalDateTime"/>
+            <arg column="courier"         javaType="string"/>
+            <arg column="tracking_no"     javaType="string"/>
+            <arg column="shipped_at"      javaType="java.time.LocalDateTime"/>
+            <arg column="delivered_at"    javaType="java.time.LocalDateTime"/>
+            <arg column="receiver_name"   javaType="string"/>
+            <arg column="receiver_phone"  javaType="string"/>
+            <arg column="zip_code"        javaType="string"/>
+            <arg column="address"         javaType="string"/>
+            <arg column="address_detail"  javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      판매자 주문 목록의 조건 (목록과 건수가 같이 쓴다).
+      - 내 판매자별 주문만: so.seller_id = 로그인한 판매자 (남의 주문은 보이지 않음)
+      - 결제된 주문만: p.status IN (APPROVED, PARTIAL_CANCELED, CANCELED). 구매자 목록과 같은 기준 (9-6)
+        → 결제 전(PAYMENT_PENDING, 결제는 READY)과 결제 실패로 취소된 주문(CANCELED, 결제는 FAILED)이 빠진다
+      - status는 있을 때만 (MyBatis <if>: 값이 없으면 이 줄 자체가 SQL에 들어가지 않는다)
+    -->
+    <sql id="sellerOrdersWhere">
+        FROM seller_order so
+        JOIN payment p ON p.payment_id = so.payment_id
+        WHERE so.seller_id = #{sellerId}
+        <if test="status != null">
+            AND so.status = #{status}
+        </if>
+        AND p.status IN
+        <foreach collection="paymentStatuses" item="paymentStatus" open="(" separator="," close=")">
+            #{paymentStatus}
+        </foreach>
+    </sql>
+
+    <!--
+      판매자 주문 목록 (FR-DLV-03). 최신순 = seller_order_id 내림차순 (만든 순서).
+      idx_seller_order_seller_status (seller_id, status): status가 있으면 (seller_id, status, 기본 키) 순서 그대로 읽어
+      정렬까지 인덱스로 끝난다. status가 없으면 seller_id로 찾은 뒤 정렬한다 (약점 2).
+      배송지는 항상 읽고, 보여줄지는 서비스가 정한다 (SellerOrderStatus.revealsShippingAddress)
+    -->
+    <select id="findSellerOrders" resultMap="sellerOrderSummaryRowMap">
+        SELECT so.seller_order_id, p.order_no, so.status, so.item_amount, so.shipping_fee, p.approved_at AS paid_at,
+        so.courier, so.tracking_no, so.shipped_at, so.delivered_at,
+        p.receiver_name, p.receiver_phone, p.zip_code, p.address, p.address_detail
+        <include refid="sellerOrdersWhere"/>
+        ORDER BY so.seller_order_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countSellerOrders" resultType="long">
+        SELECT COUNT(*)
+        <include refid="sellerOrdersWhere"/>
+    </select>
+
 </mapper>

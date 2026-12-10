@@ -33,6 +33,7 @@
 | 2.4 | 2026-12-10 | 4.8 결제 승인: 다른 `paymentKey`는 409 `PAYMENT_KEY_MISMATCH`(5장에도 추가), "명확한 실패"의 범위, 승인 응답 불일치는 대기, 실패 코드 저장(응답은 고정 문구), 승인 저장 실패 시 다시 요청으로 회복, 승인 때 상품 상태 재확인 안 함, Toss 멱등키 (#9 9-5) |
 | 2.5 | 2026-12-10 | 4.8-1 내 주문 목록, 4.8-2 주문 상세 추가. 결제된 주문만 보임(READY·FAILED 제외), 요율은 구매자에게 숨김 (#9 9-6) |
 | 2.6 | 2026-12-10 | 4.15 수수료율 등록·이력: 5%p 비교는 직전 요율(예약 포함), 시작 시각 초 미만 자름, 작업 기록 같은 트랜잭션, 없는 카테고리 404, 이력 조회 상세 (#9 9-7) |
+| 2.7 | 2026-12-10 | 4.9-1 판매자 주문 목록 추가. 결제된 주문만, `PAYMENT_PENDING` 조건은 400, 주문 상품·배송지를 목록에 함께, 배송지는 발송 전·발송 중에만 (#10 10-1) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -254,7 +255,7 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 
 | 메서드 | URL | 설명 | 요구사항 | 우선순위 |
 |---|---|---|---|---|
-| GET | `/api/seller/orders` | 내 판매자별 주문 목록 (상태별) | FR-DLV-03 | P1 |
+| GET | `/api/seller/orders` | 내 판매자별 주문 목록 (상태별, 결제된 주문만, 4.9-1) | FR-DLV-03 | P1 |
 | POST | `/api/seller/orders/{sellerOrderId}/ship` | 발송 처리 | FR-DLV-01 | P1 |
 | POST | `/api/seller/orders/{sellerOrderId}/deliver` | 배송 완료 처리 | FR-DLV-02 | P1 |
 | POST | `/api/admin/seller-orders/{sellerOrderId}/deliver` | 배송 완료 처리 (관리자). `delivered_by_type = ADMIN`, 작업 기록 남김 (E-05) | FR-DLV-02 | P1 |
@@ -1107,6 +1108,41 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 |---|---|---|
 | `SELLER_ORDER_NOT_FOUND` | 404 | 없거나 내 주문이 아님 |
 | `SELLER_ORDER_NOT_PAID` | 409 | 결제 완료 상태가 아님 |
+
+### 4.9-1 판매자 주문 목록
+
+`GET /api/seller/orders?status=&page=0&size=20` · 승인된 판매자 · FR-DLV-03
+
+- 내 판매자별 주문만, **결제된 주문만** 보입니다 (구매자 목록 4.8-1과 같은 기준). 결제 전(`PAYMENT_PENDING`)과 결제 실패로 취소된 주문은 판매자가 할 일이 없어서 보이지 않습니다. (2026-12-10 결정, #10 10-1)
+- `status`는 `PAID`, `SHIPPED`, `DELIVERED`, `CANCELED` 중 하나입니다 (없으면 모두). `PAYMENT_PENDING`과 없는 값은 400입니다.
+- 최신순(`sellerOrderId` 내림차순)이고, 페이징은 1.5와 같습니다.
+- 주문 관리 화면 하나(UI-S-03)에서 발송까지 하도록 **주문 상품과 배송지를 함께** 줍니다. 상세 API는 따로 없습니다.
+- **배송지는 `PAID`, `SHIPPED`일 때만** 값이 있고, `DELIVERED`, `CANCELED`면 `null`입니다. 발송에 필요한 동안만 보여 줍니다 (개인정보 최소화, 10-1 결정).
+- `paidAt`은 결제 승인 시각입니다. 요율은 넣지 않습니다 (정산 상세 4.14에서 봄).
+
+```json
+"content": [
+  {
+    "sellerOrderId": 700,
+    "orderNo": "ORD-20261210-3f2a9c0b1d4e4f5a8b7c6d5e4f3a2b1c",
+    "status": "PAID",
+    "itemAmount": 20000, "shippingFee": 3000,
+    "paidAt": "2026-12-10T14:03:12",
+    "courier": null, "trackingNo": null, "shippedAt": null, "deliveredAt": null,
+    "shippingAddress": { "receiver": "홍길동", "phone": "01000000000", "zipCode": "01234",
+                         "address": "서울시 테스트구 가짜로 1", "addressDetail": "101호" },
+    "items": [
+      { "orderItemId": 900, "productId": 101, "productName": "수제 가죽 지갑", "unitPrice": 10000,
+        "quantity": 2, "amount": 20000, "status": "ORDERED", "confirmedAt": null }
+    ]
+  }
+]
+```
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_INPUT` | 400 | `status`가 `PAYMENT_PENDING`이거나 없는 값, `page`·`size` 범위 밖 |
+| `SELLER_NOT_APPROVED` | 403 | 승인된 판매자가 아님 |
 
 ### 4.10 배송 완료 처리
 
