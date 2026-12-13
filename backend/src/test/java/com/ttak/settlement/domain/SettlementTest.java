@@ -15,7 +15,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 정산 1차 확정의 합계 계산 (T-40, POL-16) */
+/** 정산 1차 확정의 합계 계산 (T-40, POL-16)과 2차 확정 (T-41, POL-17) */
 class SettlementTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 14, 2, 0);
