@@ -14,7 +14,7 @@ import java.util.Objects;
  *  - DAILY : 00:00 ~ 다음 날 00:00 (개발 중 결과를 빨리 보려고만 쓴다. 운영 중에는 바꾸지 않는다, POL-15)
  *
  * 주기는 설정값(ttak.policy.settlement-cycle)에서 받는다. common.config.SettlementCycle은 Spring 없는 Enum이라 도메인이 써도 된다.
- * 정산 배치(#11)는 실행 인자 periodStart로 기간을 만든다 (periodStarting).로 바꾸기
+ * 정산 배치(#11)는 실행 인자 periodStart로 기간을 만든다 (periodStarting).
  */
 public record SettlementPeriodPolicy(SettlementCycle cycle) {
 
