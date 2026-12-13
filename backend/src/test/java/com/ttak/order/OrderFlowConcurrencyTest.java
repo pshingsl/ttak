@@ -184,7 +184,6 @@ class OrderFlowConcurrencyTest {
 
         List<String> outcomes = ConcurrentCalls.run(THREADS, i -> () -> {
             if (i == buyers) {
-                // 배치 실행 이력(BATCH_*)은 테스트끼리 남으므로, 다른 테스트가 쓰지 않는 날짜를 쓴다
                 // 배치 실행 이력(BATCH_*)은 테스트끼리 남으므로 매번 새 실행으로 (BatchRuns)
                 job.set(BatchRuns.start(jobOperator, purchaseAutoConfirmJob,
                         PurchaseAutoConfirmJobConfig.TARGET_DATE, LocalDate.of(2026, 12, 25)));
