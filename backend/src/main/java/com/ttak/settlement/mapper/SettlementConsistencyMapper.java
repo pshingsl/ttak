@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 정합성 점검 쿼리 (requirements.md NFR-INT-02 ~ 04). SQL은 resources/mapper/settlement/SettlementConsistencyMapper.xml.xml.
+ * 정합성 점검 쿼리 (requirements.md NFR-INT-02 ~ 04). SQL은 resources/mapper/settlement/SettlementConsistencyMapper.xml
  * 정산 기간 하나만 본다 (11-4 결정). 틀린 것의 ID를 limit개까지 돌려준다 (로그에 남길 만큼만).
  *
  * [다른 기능의 테이블을 읽는 이유] 점검은 "정산·지급·주문이 서로 맞는가"를 보는 것이라 여러 테이블을 한 번에 봐야 한다.
