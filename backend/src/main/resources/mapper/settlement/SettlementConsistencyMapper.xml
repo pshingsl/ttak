@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 정합성 점검 쿼리 (requirements.md NFR-INT-02 ~ 04, #11 11-4). 읽기만 한다 -->
+<mapper namespace="com.ttak.settlement.mapper.SettlementConsistencyMapper">
+
+    <!--
+      NFR-INT-04. 합계 규칙은 Settlement.firstConfirm과 같다:
+        판매·수수료·부가세 합계 = 판매, 배송비, 환불 차감, 배송비 환불 항목의 합
+        조정 합계 = 조정 항목의 정산 금액 합, 이월 = 이월 항목의 정산 금액 합
+        지급 금액 = 모든 항목의 정산 금액 합
+      항목이 하나도 없는 정산도 잡히도록 LEFT JOIN + COALESCE(…, 0).
+      settlement_item의 idx_settlement_item_settlement (settlement_id, seller_id)를 탄다
+    -->
+    <select id="findAmountMismatchSettlementIds" resultType="long">
+        SELECT s.settlement_id
+        FROM settlement s
+        LEFT JOIN settlement_item si ON si.settlement_id = s.settlement_id AND si.seller_id = s.seller_id
+        WHERE s.period_start = #{periodStart}
+        GROUP BY s.settlement_id, s.payout_amount, s.total_sale_amount, s.total_fee_amount, s.total_fee_vat_amount,
+        s.total_adjustment_amount, s.carry_over_amount
+        HAVING s.payout_amount &lt;&gt; COALESCE(SUM(si.settle_amount), 0)
+        OR s.total_sale_amount &lt;&gt; COALESCE(SUM(CASE WHEN si.item_type IN ('SALE', 'SHIPPING_FEE', 'REFUND_DEDUCTION',
+        'SHIPPING_FEE_REFUND') THEN si.sale_amount END), 0)
+        OR s.total_fee_amount &lt;&gt; COALESCE(SUM(CASE WHEN si.item_type IN ('SALE', 'SHIPPING_FEE', 'REFUND_DEDUCTION',
+        'SHIPPING_FEE_REFUND') THEN si.fee_amount END), 0)
+        OR s.total_fee_vat_amount &lt;&gt; COALESCE(SUM(CASE WHEN si.item_type IN ('SALE', 'SHIPPING_FEE',
+        'REFUND_DEDUCTION', 'SHIPPING_FEE_REFUND') THEN si.fee_vat_amount END), 0)
+        OR s.total_adjustment_amount &lt;&gt; COALESCE(SUM(CASE WHEN si.item_type = 'ADJUSTMENT' THEN si.settle_amount END), 0)
+        OR s.carry_over_amount &lt;&gt; COALESCE(SUM(CASE WHEN si.item_type = 'CARRY_OVER' THEN si.settle_amount END), 0)
+        ORDER BY s.settlement_id
+        LIMIT #{limit}
+    </select>
+
+    <!--
+      NFR-INT-02. 구매 확정(T-21, T-22)과 판매 정산 항목 기록은 같은 트랜잭션이라(10-4, MANDATORY) 항목이 없으면 버그다.
+      정산 기준 시각(confirmed_at)이 이 기간인 것만 본다 (11-4 결정: 이번 실행 기간만).
+      판매 항목은 주문 상품당 하나 (uk_settlement_item_order_item_type)라 "정확히 하나"는 유니크 제약이 지킨다.
+      배송비 항목은 무료 배송이면 없어서(POL-07) 여기서 보지 않는다.
+      order_item에 confirmed_at 인덱스가 없어 status로 거른 뒤 훑는다 (#13에서 EXPLAIN 확인)
+    -->
+    <select id="findItemMissingOrderItemIds" resultType="long">
+        SELECT oi.order_item_id
+        FROM order_item oi
+        WHERE oi.status = 'CONFIRMED'
+        AND oi.confirmed_at &gt;= #{periodStart}
+        AND oi.confirmed_at &lt; #{periodEnd}
+        AND NOT EXISTS (
+            SELECT 1
+            FROM settlement_item si
+            WHERE si.order_item_id = oi.order_item_id
+            AND si.item_type = 'SALE'
+        )
+        ORDER BY oi.order_item_id
+        LIMIT #{limit}
+    </select>
+
+    <!--
+      NFR-INT-03 (지급 생성 쪽). 확정(CONFIRMED)·지급 완료(PAID) 정산은 지급이 정확히 하나 있고 금액·지급일이 같아야 한다 (POL-17 4번).
+      그 밖의 상태(PENDING 등)에는 지급이 없어야 한다. 정산당 지급 하나는 uk_payout_settlement가 지킨다.
+      "지급 1건에 성공한 시도는 최대 1번"은 지급 시도(payout_attempt)가 생기는 #12에서 더한다
+    -->
+    <select id="findPayoutMismatchSettlementIds" resultType="long">
+        SELECT s.settlement_id
+        FROM settlement s
+        LEFT JOIN payout p ON p.settlement_id = s.settlement_id
+        WHERE s.period_start = #{periodStart}
+        AND (
+            (s.status IN ('CONFIRMED', 'PAID')
+                AND (p.payout_id IS NULL OR p.amount &lt;&gt; s.payout_amount OR p.payout_date &lt;&gt; s.payout_date))
+            OR (s.status NOT IN ('CONFIRMED', 'PAID') AND p.payout_id IS NOT NULL)
+        )
+        ORDER BY s.settlement_id
+        LIMIT #{limit}
+    </select>
+
+</mapper>

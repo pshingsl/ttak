@@ -75,6 +75,28 @@ public class SettlementTestData {
         return lastId();
     }
 
+    /**
+     * 구매 확정된 주문 상품 하나 (정산 항목은 만들지 않음). 정합성 점검이 "항목 없는 확정 상품"(NFR-INT-02)을 잡는지 볼 때 쓴다.
+     * 실제 구매 확정은 항목을 같은 트랜잭션에서 만들어서(10-4) 정상 흐름으로는 이런 데이터가 생기지 않는다
+     */
+    public long confirmedOrderItemWithoutSettlementItem(long sellerId, String confirmedAt, long amount) {
+        long paymentId = order.readyPayment(buyerId, "ORD-20261214-stq" + (++orderSeq), amount + 3_000);
+        long sellerOrderId = order.sellerOrder(paymentId, sellerId, amount, 3_000);
+        long orderItemId = order.orderItem(sellerOrderId, sellerId, order.product(sellerId), amount, 1);
+        jdbcTemplate.update("""
+                UPDATE order_item SET status = 'CONFIRMED', confirmed_at = ?, confirm_processed_at = ?, confirm_type = 'MANUAL'
+                WHERE order_item_id = ?""", confirmedAt, confirmedAt, orderItemId);
+        return orderItemId;
+    }
+
+    /** 판매자의 현재 정산 계좌 (2차 확정용). 암호문은 가짜 바이트 30개, 실제 계좌번호는 쓰지 않는다 */
+    public void account(long sellerId) {
+        jdbcTemplate.update("""
+                INSERT INTO seller_account (seller_id, bank_code, account_number_enc, account_number_masked,
+                    account_holder, active_flag, created_at)
+                VALUES (?, '004', ?, '000-***-***000', '테스트예금주', 1, '2026-01-01 00:00:00')""", sellerId, new byte[30]);
+    }
+
     private long lastId() {
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
