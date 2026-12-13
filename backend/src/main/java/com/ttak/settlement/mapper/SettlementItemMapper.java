@@ -1,6 +1,7 @@
 package com.ttak.settlement.mapper;
 
 import com.ttak.settlement.domain.SettlementItem;
+import com.ttak.settlement.dto.SettlementItemRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import java.time.LocalDateTime;
@@ -39,4 +40,16 @@ public interface SettlementItemMapper {
      */
     int assignToSettlement(@Param("settlementItemIds") List<Long> settlementItemIds,
                            @Param("settlementId") long settlementId, @Param("now") LocalDateTime now);
+
+
+    // =================================================================
+    // 조회 (11-3, FR-STL-10)
+    // =================================================================
+
+    /** 정산에 들어간 항목 (정산 상세). 정산 기준 시각 순서, 같으면 항목 ID 순서 */
+    List<SettlementItemRow> findRowsBySettlement(@Param("settlementId") long settlementId,
+                                                 @Param("sellerId") long sellerId);
+
+    /** 판매자의 정산 대기(PAYABLE) 항목 정산 금액 합계. 없으면 0 (POL-22 잔액·미수금 계산의 재료) */
+    long sumPayableSettleAmount(@Param("sellerId") long sellerId);
 }

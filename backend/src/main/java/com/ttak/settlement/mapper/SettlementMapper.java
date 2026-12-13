@@ -1,6 +1,8 @@
 package com.ttak.settlement.mapper;
 
 import com.ttak.settlement.domain.Settlement;
+import com.ttak.settlement.domain.SettlementStatus;
+import com.ttak.settlement.dto.SettlementRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -32,4 +34,30 @@ public interface SettlementMapper {
 
     /** T-41. PENDING인 행만 바뀐다. @return 바뀐 행 수 */
     int secondConfirm(Settlement settlement);
+
+
+    // =================================================================
+    // 조회 (11-3, FR-STL-10). 화면 목록이라 OFFSET 쪽 나누기를 쓴다 (처리하면서 읽는 배치가 아님)
+    // =================================================================
+
+    /**
+     * 정산 목록. 조건이 null이면 그 조건 없이. 기간 시작이 늦은 정산부터, 같으면 판매자 ID 순서.
+     * @param sellerId 판매자 화면은 자기 ID, 관리자 화면은 null(전체) 또는 고른 판매자
+     * @param periodFrom periodTo와 함께 null이거나 함께 값 (SettlementSearchRange)
+     */
+    List<SettlementRow> findRows(@Param("sellerId") Long sellerId, @Param("status") SettlementStatus status,
+                                 @Param("periodFrom") LocalDateTime periodFrom, @Param("periodTo") LocalDateTime periodTo,
+                                 @Param("size") int size, @Param("offset") long offset);
+
+    long countRows(@Param("sellerId") Long sellerId, @Param("status") SettlementStatus status,
+                   @Param("periodFrom") LocalDateTime periodFrom, @Param("periodTo") LocalDateTime periodTo);
+
+    /**
+     * 정산 한 건. sellerId가 있으면 그 판매자의 정산일 때만 (남의 정산은 없는 것과 같게, 404)
+     * @param sellerId 판매자 화면은 자기 ID, 관리자 화면은 null
+     */
+    Optional<SettlementRow> findRow(@Param("settlementId") long settlementId, @Param("sellerId") Long sellerId);
+
+    /** 판매자의 가장 최근 정산 (기간 시작이 가장 늦은 것, 상태 무관) */
+    Optional<SettlementRow> findLatestRow(@Param("sellerId") long sellerId);
 }

@@ -34,6 +34,7 @@ public enum ErrorCode {
     CART_ITEM_NOT_FOUND(404, "장바구니에서 상품을 찾을 수 없습니다"),
     SELLER_ORDER_NOT_FOUND(404, "주문을 찾을 수 없습니다"),
     ORDER_ITEM_NOT_FOUND(404, "주문 상품을 찾을 수 없습니다"),
+    SETTLEMENT_NOT_FOUND(404, "정산을 찾을 수 없습니다"),
     METHOD_NOT_ALLOWED(405, "지원하지 않는 요청 방식입니다"),
     LOGIN_ID_DUPLICATED(409, "이미 사용 중인 아이디입니다"),
     SELLER_ALREADY_APPLIED(409, "이미 판매자 신청을 했습니다"),
