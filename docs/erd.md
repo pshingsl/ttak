@@ -23,6 +23,7 @@
 | 1.4 | 2026-12-09 | V7 `cart_item`, V8 `payment`·`seller_order`·`order_item` 제약 이름과 CHECK. `payment.failure_code` 추가, Toss orderId 규칙 CHECK, 승인 상태 CHECK. `order_item.seller_id`와 복합 외래 키 2개, `uk_seller_order_id_seller` 추가 (판매자 불일치 방지, 9-1 약점 2) (#9 9-1) |
 | 1.5 | 2026-12-10 | V9 `settlement_item`: 제약 이름, 연결 칸·금액식·부호·배송비 수수료 없음·정산 ID CHECK, 판매자 일치 복합 외래 키, `order_item.uk_order_item_id_seller`. 정산 외래 키는 #11 V10 (#10 10-0) |
 | 1.6 | 2026-12-10 | `seller_order.courier`는 택배사 코드 목록 (#10 10-2) |
+| 1.7 | 2026-12-14 | V10: `settlement`·`payout`·`settlement_failure`(P1로, `job_name` 추가) 제약, 정산 항목 정산 외래 키(판매자 일치) (#11 11-0) |
 
 ---
 
@@ -704,7 +705,7 @@ erDiagram
 - `ck_settlement_item_settled` — `SETTLED`면 `settlement_id`가 있고, 아니면 없음
 - `ck_settlement_item_type`, `ck_settlement_item_status`
 - **판매자 일치 (복합 외래 키)**: `fk_settlement_item_order_item (order_item_id, seller_id) → order_item`, `fk_settlement_item_seller_order (seller_order_id, seller_id) → seller_order`. 판매자 A의 판매 대금이 B에게 정산되는 것을 DB가 막음 (#10 10-0)
-- **나중에 거는 외래 키**: `settlement_id`, `source_settlement_id` → #11 V10, `adjustment_id` → P2 조정 테이블
+- **정산 외래 키 (V10)**: `fk_settlement_item_settlement (settlement_id, seller_id)`, `fk_settlement_item_source_settlement (source_settlement_id, seller_id)` → `settlement`. 항목의 판매자 = 정산의 판매자. `adjustment_id` → P2 조정 테이블
 
 **인덱스**
 
@@ -737,7 +738,15 @@ erDiagram
 | second_confirmed_at | DATETIME | NULL | 2차 확정 시각 |
 | created_at, updated_at | DATETIME | NOT NULL | |
 
-**제약**: `UNIQUE (seller_id, period_start)` — 같은 판매자·같은 기간 정산은 하나뿐 (NFR-INT-01, POL-29)
+**제약** (V10)
+- `uk_settlement_seller_period (seller_id, period_start)` — 같은 판매자·같은 기간 정산은 하나뿐 (NFR-INT-01, POL-29). 판매자별 정산 목록도 이 인덱스로 읽음
+- `uk_settlement_id_seller (settlement_id, seller_id)` — 정산 항목·지급의 복합 외래 키가 가리키는 짝 (판매자 일치)
+- `idx_settlement_period_status_seller (period_start, status, seller_id)` — 2차 확정이 그 기간의 `PENDING`을 판매자 순서로 읽음
+- `ck_settlement_payout_amount` — `payout_amount = 판매 - 수수료 - 부가세 + 조정 + 이월`
+- `ck_settlement_confirmed` — `CONFIRMED`·`PAID`면 2차 확정 시각·지급일·계좌(은행, 암호문, 예금주)가 있고 금액 > 0
+- `ck_settlement_pending` — `PENDING`이면 2차 확정 시각·지급일·암호문이 없음
+- `ck_settlement_hold_reason` — 보류 사유는 `HELD`일 때만
+- `ck_settlement_status`, `ck_settlement_period`, `ck_settlement_enc_length`
 
 `CONFIRMED` 이후에는 금액 컬럼을 고치지 않습니다. (POL-27, NFR-INT-07)
 
@@ -783,9 +792,10 @@ erDiagram
 |---|---|---|---|
 | settlement_failure_id | BIGINT | PK | |
 | job_execution_id | BIGINT | NOT NULL | Spring Batch 실행 ID |
+| job_name | VARCHAR(100) | NOT NULL | `settlementFirstConfirmJob` 또는 `settlementSecondConfirmJob` (1차·2차 구분, #11 11-0) |
 | seller_id | BIGINT | NOT NULL | |
 | period_start | DATETIME | NOT NULL | |
-| error_message | VARCHAR(1000) | NOT NULL | |
+| error_message | VARCHAR(1000) | NOT NULL | **예외 종류 + 우리 에러 코드만** (예: `BusinessException SETTLEMENT_ALREADY_EXISTS`). DB 예외 원본 메시지는 넣지 않음 (CLAUDE.md, #11 11-0 결정) |
 | created_at | DATETIME | NOT NULL | |
 
 ---
@@ -823,6 +833,9 @@ erDiagram
 | paid_at | DATETIME | NULL | |
 | returned_at | DATETIME | NULL | (POL-32) |
 | created_at, updated_at | DATETIME | NOT NULL | |
+
+**제약** (V10): `uk_payout_settlement (settlement_id)`, `ck_payout_amount (amount > 0)`, `ck_payout_paid`(`PAID`·`RETURNED`만 `paid_at`), `ck_payout_returned`, `ck_payout_status`,
+판매자 일치 `fk_payout_settlement (settlement_id, seller_id) → settlement`, 지급 배치용 `idx_payout_status_date (status, payout_date)`, `idx_payout_seller`
 
 ### payout_attempt (P1)
 
