@@ -55,6 +55,21 @@ public record SettlementPeriodPolicy(SettlementCycle cycle) {
     }
 
     /**
+     * 지급일 (POL-18, 11-2 결정).
+     *  - WEEKLY: 정산 기간이 끝난 주의 수요일. 기간 끝은 다음 월요일 00:00이라 그 주 수요일 = 끝 날짜 + 2일
+     *    예: [12/7, 12/14) → 12/16(수)
+     *  - DAILY : 기간 끝 날짜 당일 (개발용으로 결과를 빨리 보려고, POL-15). 예: [12/9, 12/10) → 12/10
+     * 공휴일이면 다음 영업일로 미루는 규칙(관리자 공휴일 등록)은 P3. WEEKLY 수요일은 주말이 될 수 없다
+     */
+    public LocalDate payoutDateOf(SettlementPeriod period) {
+        LocalDate endDate = period.end().toLocalDate();
+        return switch (cycle) {
+            case DAILY -> endDate;
+            case WEEKLY -> endDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.WEDNESDAY));
+        };
+    }
+
+    /**
      * 지금 시각 기준 "바로 앞 기간"의 시작일. 스케줄러가 실행 인자를 만들 때 쓴다 (Job은 지금을 구하지 않는다, POL-28).
      * 예 (WEEKLY): 2026-12-14(월) 02:00 → 2026-12-07 (지난주 월요일)
      */

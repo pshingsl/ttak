@@ -21,4 +21,62 @@
         )
     </select>
 
+    <!-- Money는 MoneyTypeHandler, 상태는 Enum 이름, 계좌 암호문(VARBINARY)은 byte[]로 -->
+    <resultMap id="settlementMap" type="com.ttak.settlement.domain.Settlement">
+        <id property="settlementId" column="settlement_id"/>
+        <result property="sellerId" column="seller_id"/>
+        <result property="periodStart" column="period_start"/>
+        <result property="periodEnd" column="period_end"/>
+        <result property="status" column="status"/>
+        <result property="totalSaleAmount" column="total_sale_amount"/>
+        <result property="totalFeeAmount" column="total_fee_amount"/>
+        <result property="totalFeeVatAmount" column="total_fee_vat_amount"/>
+        <result property="totalAdjustmentAmount" column="total_adjustment_amount"/>
+        <result property="carryOverAmount" column="carry_over_amount"/>
+        <result property="payoutAmount" column="payout_amount"/>
+        <result property="payoutDate" column="payout_date"/>
+        <result property="bankCode" column="bank_code"/>
+        <result property="accountNumberEnc" column="account_number_enc"/>
+        <result property="accountHolder" column="account_holder"/>
+        <result property="firstConfirmedAt" column="first_confirmed_at"/>
+        <result property="secondConfirmedAt" column="second_confirmed_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <!-- idx_settlement_period_status_seller (period_start, status, seller_id) 순서 그대로 읽는다 -->
+    <select id="findPendingSellerIds" resultType="long">
+        SELECT seller_id
+        FROM settlement
+        WHERE period_start = #{periodStart}
+        AND status = 'PENDING'
+        AND seller_id > #{afterSellerId}
+        ORDER BY seller_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- uk_settlement_seller_period로 한 행을 찾아 잠근다 -->
+    <select id="findBySellerAndPeriodForUpdate" resultMap="settlementMap">
+        SELECT settlement_id, seller_id, period_start, period_end, status, total_sale_amount, total_fee_amount,
+        total_fee_vat_amount, total_adjustment_amount, carry_over_amount, payout_amount, payout_date, bank_code,
+        account_number_enc, account_holder, first_confirmed_at, second_confirmed_at, created_at, updated_at
+        FROM settlement
+        WHERE seller_id = #{sellerId}
+        AND period_start = #{periodStart}
+        FOR UPDATE
+    </select>
+
+    <!--
+      T-41. status = 'PENDING' 조건이 전이 규칙이다. 금액 칸은 바꾸지 않는다 (P1은 1차 확정 금액 그대로,
+      1차 이후 환불·조정 반영은 P2에서 이 UPDATE에 합계 칸을 더한다, POL-17 2번)
+    -->
+    <update id="secondConfirm">
+        UPDATE settlement
+        SET status = #{status}, payout_date = #{payoutDate}, bank_code = #{bankCode},
+        account_number_enc = #{accountNumberEnc}, account_holder = #{accountHolder},
+        second_confirmed_at = #{secondConfirmedAt}, updated_at = #{updatedAt}
+        WHERE settlement_id = #{settlementId}
+        AND status = 'PENDING'
+    </update>
+
 </mapper>

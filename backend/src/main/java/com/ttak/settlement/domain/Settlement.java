@@ -1,15 +1,18 @@
 package com.ttak.settlement.domain;
 
+import com.ttak.common.exception.BusinessException;
+import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.money.Money;
 import lombok.Getter;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * 정산 (ERD settlement). 판매자 한 명의 정산 기간 하나.
- * 1차 확정(T-40)이 PENDING으로 만들고, 2차 확정(T-41, 11-2)이 CONFIRMED로 바꾼다. CONFIRMED 이후 금액은 고치지 않는다 (POL-27).
+ * 1차 확정(T-40)이 PENDING으로 만들고, 2차 확정(T-41)이 CONFIRMED로 바꾸며 계좌를 고정한다. CONFIRMED 이후 금액은 고치지 않는다 (POL-27).
  *
  * [금액] 정산 항목을 종류별로 더한다 (ck_settlement_payout_amount)
  *   판매 합계   = 판매·배송비·환불 차감·배송비 환불 항목의 판매 금액 합
@@ -31,7 +34,12 @@ public class Settlement {
     private Money totalAdjustmentAmount;
     private Money carryOverAmount;
     private Money payoutAmount;
+    private LocalDate payoutDate;
+    private String bankCode;
+    private byte[] accountNumberEnc;
+    private String accountHolder;
     private LocalDateTime firstConfirmedAt;
+    private LocalDateTime secondConfirmedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -95,5 +103,31 @@ public class Settlement {
         settlement.createdAt = now;
         settlement.updatedAt = now;
         return settlement;
+    }
+
+    /**
+     * T-41 2차 확정 (FR-STL-04, POL-17): 계좌를 고정하고 지급일을 정해 CONFIRMED로. 이후 금액은 고치지 않는다.
+     *  - PENDING이 아니면 IllegalStateException (서비스가 PENDING만 골라 잠그고 읽어서, 나면 버그)
+     *  - 최종 금액이 0원 이하면 409 SETTLEMENT_NOT_PAYABLE (P2: 이월 T-43. P1에는 차감이 없어 생기지 않는다)
+     * 보류(T-42)와 1차 확정 이후의 환불·조정 반영은 P2 (POL-17 1, 2번)
+     *
+     * @param accountNumberEnc 판매자 계좌번호 암호문 그대로 (복호화하지 않고 복사)
+     */
+    public void secondConfirm(String bankCode, byte[] accountNumberEnc, String accountHolder, LocalDate payoutDate,
+                              LocalDateTime now) {
+        if (status != SettlementStatus.PENDING) {
+            throw new IllegalStateException("PENDING 정산만 2차 확정할 수 있습니다: settlementId=" + settlementId + ", status=" + status);
+        }
+        if (!payoutAmount.isPositive()) {
+            throw new BusinessException(ErrorCode.SETTLEMENT_NOT_PAYABLE,
+                    "settlementId=" + settlementId + ", payoutAmount=" + payoutAmount.value());
+        }
+        this.bankCode = Objects.requireNonNull(bankCode, "bankCode");
+        this.accountNumberEnc = Objects.requireNonNull(accountNumberEnc, "accountNumberEnc");
+        this.accountHolder = Objects.requireNonNull(accountHolder, "accountHolder");
+        this.payoutDate = Objects.requireNonNull(payoutDate, "payoutDate");
+        this.status = SettlementStatus.CONFIRMED;
+        this.secondConfirmedAt = Objects.requireNonNull(now, "now");
+        this.updatedAt = now;
     }
 }

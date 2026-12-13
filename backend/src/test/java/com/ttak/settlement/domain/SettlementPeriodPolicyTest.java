@@ -76,4 +76,25 @@ class SettlementPeriodPolicyTest {
         assertThat(new SettlementPeriodPolicy(SettlementCycle.DAILY).previousPeriodStart(mondayTwoAm))
                 .isEqualTo(LocalDate.of(2026, 12, 13));
     }
+
+    @Test
+    @DisplayName("[POL-18] WEEKLY 지급일: 기간이 끝난 주의 수요일. [12/7, 12/14) → 12/16")
+    void weeklyPayoutDate() {
+        SettlementPeriodPolicy policy = new SettlementPeriodPolicy(SettlementCycle.WEEKLY);
+
+        assertThat(policy.payoutDateOf(policy.periodStarting(LocalDate.of(2026, 12, 7))))
+                .isEqualTo(LocalDate.of(2026, 12, 16));
+        // 해를 넘는 주: [12/28, 1/4) → 1/6
+        assertThat(policy.payoutDateOf(policy.periodStarting(LocalDate.of(2026, 12, 28))))
+                .isEqualTo(LocalDate.of(2027, 1, 6));
+    }
+
+    @Test
+    @DisplayName("[POL-18, 11-2 결정] DAILY 지급일: 기간 끝 날짜 당일. [12/9, 12/10) → 12/10")
+    void dailyPayoutDate() {
+        SettlementPeriodPolicy policy = new SettlementPeriodPolicy(SettlementCycle.DAILY);
+
+        assertThat(policy.payoutDateOf(policy.periodStarting(LocalDate.of(2026, 12, 9))))
+                .isEqualTo(LocalDate.of(2026, 12, 10));
+    }
 }
