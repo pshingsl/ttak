@@ -34,8 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * [@Transactional을 붙이지 않는 이유]
  * Spring Batch는 실행 이력을 저장할 때 이미 열린 트랜잭션이 있으면 시작을 거부한다.
  * 그리고 이 배치는 상품마다 따로 커밋하는 것(실패 격리)이 핵심이라, 진짜로 커밋되는 상태에서 확인해야 한다.
- * * 대신 @AfterEach에서 만든 데이터를 지운다. 배치 실행 이력(BATCH_*)은 남는다:
- * * 그래서 BatchRuns.start로 매번 새 실행을 만든다. "같은 인자 두 번"을 확인할 때만 직접 같은 인자를 넣는다 (sameDateTwice).
+ * 대신 @AfterEach에서 만든 데이터를 지운다. 배치 실행 이력(BATCH_*)은 남는다:
+ * 그래서 BatchRuns.start로 매번 새 실행을 만든다. "같은 인자 두 번"을 확인할 때만 직접 같은 인자를 넣는다 (sameDateTwice).
  */
 @IntegrationTest
 class PurchaseAutoConfirmJobTest {

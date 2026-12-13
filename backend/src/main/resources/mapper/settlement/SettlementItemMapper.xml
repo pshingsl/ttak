@@ -33,4 +33,61 @@
         ON DUPLICATE KEY UPDATE settlement_item_id = settlement_item_id
     </insert>
 
+    <resultMap id="settlementItemMap" type="com.ttak.settlement.domain.SettlementItem">
+        <id property="settlementItemId" column="settlement_item_id"/>
+        <result property="sellerId" column="seller_id"/>
+        <result property="itemType" column="item_type"/>
+        <result property="orderItemId" column="order_item_id"/>
+        <result property="sellerOrderId" column="seller_order_id"/>
+        <result property="saleAmount" column="sale_amount"/>
+        <result property="feeAmount" column="fee_amount"/>
+        <result property="feeVatAmount" column="fee_vat_amount"/>
+        <result property="settleAmount" column="settle_amount"/>
+        <result property="feeRate" column="fee_rate_bps"/>
+        <result property="confirmedAt" column="confirmed_at"/>
+        <result property="originPeriodStart" column="origin_period_start"/>
+        <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <!--
+      1차 확정 대상 판매자 (POL-16). "지난주 항목"이 아니라 "마감 이전이고 아직 정산되지 않은 항목"을 고른다:
+      자동 확정이 늦어 이미 마감된 주에 속하게 된 항목도 빠지지 않고 이번 정산에 들어간다.
+      confirmed_at < cutoff ("미만": 기간 끝은 포함하지 않는다, 월요일 00:00:00 확정은 다음 정산)
+      idx_settlement_item_status_confirmed_seller (status, confirmed_at, seller_id)로 범위를 찾는다
+    -->
+    <select id="findPayableSellerIds" resultType="long">
+        SELECT DISTINCT seller_id
+        FROM settlement_item
+        WHERE status = 'PAYABLE'
+        AND confirmed_at <![CDATA[<]]> #{cutoff}
+        AND seller_id > #{afterSellerId}
+        ORDER BY seller_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- idx_settlement_item_seller_status (seller_id, status)로 판매자의 대기 항목을 찾고, 그 행들을 잠근다 -->
+    <select id="findPayableForUpdate" resultMap="settlementItemMap">
+        SELECT settlement_item_id, seller_id, item_type, order_item_id, seller_order_id, sale_amount, fee_amount,
+        fee_vat_amount, settle_amount, fee_rate_bps, confirmed_at, origin_period_start, status, created_at, updated_at
+        FROM settlement_item
+        WHERE seller_id = #{sellerId}
+        AND status = 'PAYABLE'
+        AND confirmed_at <![CDATA[<]]> #{cutoff}
+        ORDER BY settlement_item_id
+        FOR UPDATE
+    </select>
+
+    <!-- T-31. status = 'PAYABLE' 조건이 전이 규칙이다 (관리자 환불 예약 T-32와 경쟁, state-machines.md 4장) -->
+    <update id="assignToSettlement">
+        UPDATE settlement_item
+        SET status = 'SETTLED', settlement_id = #{settlementId}, updated_at = #{now}
+        WHERE status = 'PAYABLE'
+        AND settlement_item_id IN
+        <foreach collection="settlementItemIds" item="settlementItemId" open="(" separator="," close=")">
+            #{settlementItemId}
+        </foreach>
+    </update>
+
 </mapper>

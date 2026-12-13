@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- settlement 테이블 SQL (ERD settlement, V10) -->
+<mapper namespace="com.ttak.settlement.mapper.SettlementMapper">
+
+    <!-- 1차 확정 (T-40). 2차 확정 칸(지급일, 계좌, 2차 확정 시각, 보류 사유)은 넣지 않는다 (ck_settlement_pending) -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="settlementId">
+        INSERT INTO settlement (seller_id, period_start, period_end, status, total_sale_amount, total_fee_amount,
+        total_fee_vat_amount, total_adjustment_amount, carry_over_amount, payout_amount, first_confirmed_at,
+        created_at, updated_at)
+        VALUES (#{sellerId}, #{periodStart}, #{periodEnd}, #{status}, #{totalSaleAmount}, #{totalFeeAmount},
+        #{totalFeeVatAmount}, #{totalAdjustmentAmount}, #{carryOverAmount}, #{payoutAmount}, #{firstConfirmedAt},
+        #{createdAt}, #{updatedAt})
+    </insert>
+
+    <!-- uk_settlement_seller_period (seller_id, period_start)로 바로 찾는다 -->
+    <select id="existsBySellerAndPeriod" resultType="boolean">
+        SELECT EXISTS (
+        SELECT 1 FROM settlement WHERE seller_id = #{sellerId} AND period_start = #{periodStart}
+        )
+    </select>
+
+</mapper>

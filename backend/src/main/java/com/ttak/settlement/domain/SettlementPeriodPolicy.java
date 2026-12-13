@@ -3,6 +3,7 @@ package com.ttak.settlement.domain;
 import com.ttak.common.config.SettlementCycle;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
@@ -13,7 +14,7 @@ import java.util.Objects;
  *  - DAILY : 00:00 ~ 다음 날 00:00 (개발 중 결과를 빨리 보려고만 쓴다. 운영 중에는 바꾸지 않는다, POL-15)
  *
  * 주기는 설정값(ttak.policy.settlement-cycle)에서 받는다. common.config.SettlementCycle은 Spring 없는 Enum이라 도메인이 써도 된다.
- * #11 정산 생성에서 기간의 끝(periodEndOf)도 이 클래스에 더한다.
+ * 정산 배치(#11)는 실행 인자 periodStart로 기간을 만든다 (periodStarting).로 바꾸기
  */
 public record SettlementPeriodPolicy(SettlementCycle cycle) {
 
@@ -31,6 +32,37 @@ public record SettlementPeriodPolicy(SettlementCycle cycle) {
             case DAILY -> at.toLocalDate().atStartOfDay();
             // previousOrSame(MONDAY): 그날이 월요일이면 그날, 아니면 바로 앞 월요일
             case WEEKLY -> at.toLocalDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
+        };
+    }
+
+
+    /**
+     * 실행 인자 periodStart로 시작하는 정산 기간 (정산 1차·2차 확정 배치).
+     * periodStart가 기간의 시작일이 아니면 IllegalArgumentException (WEEKLY인데 수요일을 넣으면 기간이 겹치는 정산이 생김)
+     * 예 (WEEKLY): 2026-12-07(월) → [2026-12-07 00:00, 2026-12-14 00:00)
+     */
+    public SettlementPeriod periodStarting(LocalDate periodStart) {
+        Objects.requireNonNull(periodStart, "periodStart");
+        LocalDateTime start = periodStart.atStartOfDay();
+        if (!periodStartOf(start).equals(start)) {
+            throw new IllegalArgumentException("정산 기간의 시작일이 아닙니다 (" + cycle + "): " + periodStart);
+        }
+        LocalDateTime end = switch (cycle) {
+            case DAILY -> start.plusDays(1);
+            case WEEKLY -> start.plusWeeks(1);
+        };
+        return new SettlementPeriod(start, end);
+    }
+
+    /**
+     * 지금 시각 기준 "바로 앞 기간"의 시작일. 스케줄러가 실행 인자를 만들 때 쓴다 (Job은 지금을 구하지 않는다, POL-28).
+     * 예 (WEEKLY): 2026-12-14(월) 02:00 → 2026-12-07 (지난주 월요일)
+     */
+    public LocalDate previousPeriodStart(LocalDateTime now) {
+        LocalDate currentStart = periodStartOf(now).toLocalDate();
+        return switch (cycle) {
+            case DAILY -> currentStart.minusDays(1);
+            case WEEKLY -> currentStart.minusWeeks(1);
         };
     }
 }

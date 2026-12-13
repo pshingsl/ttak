@@ -89,6 +89,8 @@ ttak:
   batch:
     scheduler-enabled: true
     purchase-auto-confirm-cron: "0 10 0 * * *"   # 자동 구매 확정: 매일 00:10 (초 분 시 일 월 요일)
+    # 정산 1차 확정: 매주 월요일 02:00. 정산 주기(settlement-cycle)를 DAILY로 바꾸면 "0 0 2 * * *"(매일)로 같이 바꾼다
+    settlement-first-confirm-cron: "0 0 2 * * MON"
 
   # 로그인 시도·요청 수 제한 (S-02, NFR-SEC-10). 정책 숫자라 코드에 쓰지 않고 여기 둔다 (conventions.md 16장)
   auth-limit:

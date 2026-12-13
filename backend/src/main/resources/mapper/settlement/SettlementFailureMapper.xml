@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- settlement_failure 테이블 SQL (ERD settlement_failure, V10) -->
+<mapper namespace="com.ttak.settlement.mapper.SettlementFailureMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="settlementFailureId">
+        INSERT INTO settlement_failure (job_execution_id, job_name, seller_id, period_start, error_message, created_at)
+        VALUES (#{jobExecutionId}, #{jobName}, #{sellerId}, #{periodStart}, #{errorMessage}, #{createdAt})
+    </insert>
+
+</mapper>

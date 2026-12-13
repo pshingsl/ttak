@@ -321,7 +321,7 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 | jobName | 설명 | 실행 시각 | 요구사항 |
 |---|---|---|---|
 | `purchaseAutoConfirmJob` | 자동 구매 확정 | 매일 00:10 | FR-CNF-02 |
-| `settlementFirstConfirmJob` | 1차 확정 | 월 02:00 | FR-STL-01 |
+| `settlementFirstConfirmJob` | 1차 확정. 인자 `periodStart` = 바로 앞 기간의 시작일 (주기의 시작일이 아니면 시작 안 함, #11 11-1) | 월 02:00 | FR-STL-01 |
 | `settlementSecondConfirmJob` | 2차 확정 | 화 02:00 | FR-STL-04 |
 | `payoutJob` | 지급 | 지급일 10:00, 이후 17:00까지 30분마다 (POL-18) | FR-PAY-01 |
 | `reconciliationJob` | 대사 | 매일 03:00 | FR-REC-01 |
