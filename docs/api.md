@@ -1406,7 +1406,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `MEMBER_WITHDRAWN` | 401 | 탈퇴한 회원 |
 | `FORBIDDEN` | 403 | 권한 없음 |
 | `SELLER_NOT_APPROVED` | 403 | 승인되지 않은 판매자 |
-| `SELLER_NOT_FOUND` | 404 | |
+| `SELLER_ACCOUNT_NOT_FOUND` | 404 | 판매자 정산 계좌 없음. 지금은 2차 확정 배치의 실패 기록에만 쓰임 (11-2) |
 | `CATEGORY_NOT_FOUND` | 404 | |
 | `PRODUCT_NOT_FOUND` | 404 | |
 | `CART_ITEM_NOT_FOUND` | 404 | |
@@ -1432,6 +1432,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `FEE_RATE_START_IN_PAST` | 409 | |
 | `FEE_RATE_LARGE_CHANGE` | 409 | |
 | `FEE_RATE_START_DUPLICATED` | 409 | 같은 카테고리·같은 시작 시각의 요율이 있음 (`uk_fee_rate_active`) |
+| `SETTLEMENT_NOT_PAYABLE` | 409 | 지급할 금액(0원 초과)이 없는 정산. 2차 확정 배치의 실패 기록에만 쓰임, P2 이월 도입 때 없어짐 (11-2) |
 | `PG_APPROVAL_FAILED` | 502 | |
 | `PG_TIMEOUT` | 502 | |
 | `LOGIN_ID_DUPLICATED` | 409 | |

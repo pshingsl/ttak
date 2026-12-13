@@ -8,6 +8,7 @@ import com.ttak.common.money.Money;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -65,6 +66,35 @@ class SettlementTest {
                 .isEqualTo("BusinessException SELLER_NOT_FOUND");
         assertThat(SettlementFailure.describe(new IllegalStateException("계좌 1234-5678 값 포함")))
                 .isEqualTo("IllegalStateException");   // 메시지(값)는 남기지 않는다
+    }
+
+    @Test
+    @DisplayName("[T-41, POL-17] 2차 확정: 계좌·지급일을 고정하고 CONFIRMED. 금액은 그대로")
+    void secondConfirm() {
+        Settlement settlement = Settlement.firstConfirm(SELLER, PERIOD, List.of(sale(10_000)), NOW);
+        byte[] enc = new byte[30];
+        LocalDateTime tuesday = LocalDateTime.of(2026, 12, 15, 2, 0);
+
+        settlement.secondConfirm("004", enc, "테스트예금주", LocalDate.of(2026, 12, 16), tuesday);
+
+        assertThat(settlement.getStatus()).isEqualTo(SettlementStatus.CONFIRMED);
+        assertThat(settlement.getBankCode()).isEqualTo("004");
+        assertThat(settlement.getAccountNumberEnc()).isSameAs(enc);   // 복호화하지 않고 그대로 복사
+        assertThat(settlement.getAccountHolder()).isEqualTo("테스트예금주");
+        assertThat(settlement.getPayoutDate()).isEqualTo(LocalDate.of(2026, 12, 16));
+        assertThat(settlement.getSecondConfirmedAt()).isEqualTo(tuesday);
+        assertThat(settlement.getPayoutAmount()).isEqualTo(Money.of(8_800));
+    }
+
+    @Test
+    @DisplayName("[T-41] PENDING이 아니면(이미 CONFIRMED) 다시 2차 확정하지 않는다")
+    void secondConfirmOnlyOnce() {
+        Settlement settlement = Settlement.firstConfirm(SELLER, PERIOD, List.of(sale(10_000)), NOW);
+        settlement.secondConfirm("004", new byte[30], "테스트예금주", LocalDate.of(2026, 12, 16), NOW);
+
+        assertThatThrownBy(() -> settlement.secondConfirm("004", new byte[30], "테스트예금주",
+                LocalDate.of(2026, 12, 16), NOW))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static SettlementItem sale(long amount) {
