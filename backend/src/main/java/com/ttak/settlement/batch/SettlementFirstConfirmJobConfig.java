@@ -21,13 +21,16 @@ public class SettlementFirstConfirmJobConfig {
 
     public static final String JOB_NAME = "settlementFirstConfirmJob";
     public static final String STEP_NAME = "settlementFirstConfirmStep";
+    public static final String CHECK_STEP_NAME = "settlementFirstConfirmCheckStep";
 
     @Bean
     public Job settlementFirstConfirmJob(JobRepository jobRepository, Step settlementFirstConfirmStep,
+                                         Step settlementFirstConfirmCheckStep,
                                          TtakPolicyProperties policy) {
         return new JobBuilder(JOB_NAME, jobRepository)
                 .validator(new SettlementPeriodParametersValidator(policy))
                 .start(settlementFirstConfirmStep)
+                .next(settlementFirstConfirmCheckStep)   // 정합성 점검 (NFR-INT-02 ~ 04, 11-4). 앞 단계가 FAILED면 실행되지 않음
                 .build();
     }
 
@@ -35,6 +38,16 @@ public class SettlementFirstConfirmJobConfig {
     @Bean
     public Step settlementFirstConfirmStep(JobRepository jobRepository, SettlementFirstConfirmTasklet tasklet) {
         return new StepBuilder(STEP_NAME, jobRepository)
+                .tasklet(tasklet)
+                .build();
+    }
+
+
+    /** 그 기간의 정합성 점검. 틀리면 Job FAILED (11-4 결정) */
+    @Bean
+    public Step settlementFirstConfirmCheckStep(JobRepository jobRepository,
+                                                SettlementConsistencyCheckTasklet tasklet) {
+        return new StepBuilder(CHECK_STEP_NAME, jobRepository)
                 .tasklet(tasklet)
                 .build();
     }

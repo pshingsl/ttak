@@ -1069,6 +1069,7 @@ Job 이름은 관리자 수동 실행 주소와 Spring Batch 실행 이력(`BATC
 - **판매자 한 명의 처리를 트랜잭션 하나로 합니다.** (POL-29) 한 판매자가 실패해도 다른 판매자는 계속 처리합니다.
 - 실패한 판매자는 건너뛰고 `settlement_failure`에 원인을 남깁니다. 다음 실행 때 다시 처리 대상이 됩니다.
   원인(`error_message`)에는 **예외 종류와 우리 에러 코드만** 남깁니다 (예: `BusinessException SETTLEMENT_AMOUNT_NOT_POSITIVE`). DB 예외의 원본 메시지는 SQL 값이 섞일 수 있어서 남기지 않고, 자세한 원인은 같은 `job_execution_id`의 서버 로그로 찾습니다 (#11 11-0).
+- 정산 확정 Job(1차·2차)은 마지막 단계로 그 기간의 정합성 점검(`SettlementConsistencyCheckTasklet`)을 둡니다. 틀리면 Job이 FAILED입니다 (requirements.md NFR-INT, #11 11-4).
 - 배치 테스트는 `BatchRuns.start(...)`로 매번 새 실행을 만듭니다 (실행 이력이 테스트끼리 남아서). "같은 인자 두 번"을 확인하는 테스트만 같은 인자를 직접 넣습니다.
 - 구현 방식(chunk 크기 1 + 건너뛰기, 또는 판매자별 서비스 호출)은 뼈대를 만들 때 정하고, 정한 이유를 `docs/decisions/`에 남깁니다.
   → **정함: Tasklet + 대상마다 서비스 호출, Tasklet에는 트랜잭션 관리자를 주지 않음** (`docs/decisions/0003`, #10 10-5)
@@ -1285,3 +1286,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 4.0 | 2026-12-11 | 11장: 동시성 테스트 도우미 `ConcurrentCalls` (#10 10-6) |
 | 4.1 | 2026-12-14 | 17장: 정산 실패 원인은 예외 종류·에러 코드만, 배치 테스트는 `BatchRuns` (#11 11-0) |
 | 4.2 | 2026-12-14 | 18장: CHECK의 NULL 규칙은 IN·=·<>·>에도 해당, 마이그레이션 PR에 점검표 (#11 11-0) |
+- 정산 확정 Job(1차·2차)은 마지막 단계로 그 기간의 정합성 점검(`SettlementConsistencyCheckTasklet`)을 둡니다. 틀리면 Job이 FAILED입니다 (requirements.md NFR-INT, #11 11-4).
