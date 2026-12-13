@@ -1,5 +1,6 @@
 package com.ttak.order.batch;
 
+import com.ttak.BatchRuns;
 import com.ttak.IntegrationTest;
 import com.ttak.common.time.TestClock;
 import com.ttak.order.OrderTestData;
@@ -29,11 +30,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 자동 구매 확정 배치 (FR-CNF-02, FR-CNF-03, T-22, POL-28, POL-29, V-04).
  * conventions.md 17장의 배치 필수 테스트: 같은 인자 두 번 실행, 실패 후 다시 실행.
- *
+ * <p>
  * [@Transactional을 붙이지 않는 이유]
  * Spring Batch는 실행 이력을 저장할 때 이미 열린 트랜잭션이 있으면 시작을 거부한다.
  * 그리고 이 배치는 상품마다 따로 커밋하는 것(실패 격리)이 핵심이라, 진짜로 커밋되는 상태에서 확인해야 한다.
- * 대신 @AfterEach에서 만든 데이터를 지운다. 배치 실행 이력(BATCH_*)은 남는다: 테스트마다 다른 targetDate를 써서 겹치지 않게 한다.
+ * * 대신 @AfterEach에서 만든 데이터를 지운다. 배치 실행 이력(BATCH_*)은 남는다:
+ * * 그래서 BatchRuns.start로 매번 새 실행을 만든다. "같은 인자 두 번"을 확인할 때만 직접 같은 인자를 넣는다 (sameDateTwice).
  */
 @IntegrationTest
 class PurchaseAutoConfirmJobTest {
@@ -41,10 +43,14 @@ class PurchaseAutoConfirmJobTest {
     private static final String BUYER = "autobuyer01";
     private static final String SELLER = "autoseller01";
 
-    @Autowired private JobOperator jobOperator;
-    @Autowired private Job purchaseAutoConfirmJob;
-    @Autowired private JdbcTemplate jdbcTemplate;
-    @Autowired private TestClock clock;
+    @Autowired
+    private JobOperator jobOperator;
+    @Autowired
+    private Job purchaseAutoConfirmJob;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private TestClock clock;
 
     private OrderTestData data;
     private long buyerId;
@@ -77,7 +83,8 @@ class PurchaseAutoConfirmJobTest {
         long due = deliveredOrder("2026-12-18 00:00:00", 2)[0];       // 대상 (같은 판매자별 주문에 상품 2개)
         long notYet = deliveredOrder("2026-12-19 00:00:00", 1)[0];    // 내일 대상
 
-        JobExecution execution = run(LocalDate.of(2026, 12, 18), null);
+        JobExecution execution = BatchRuns.start(jobOperator, purchaseAutoConfirmJob,
+                PurchaseAutoConfirmJobConfig.TARGET_DATE, LocalDate.of(2026, 12, 18));
 
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
         assertThat(step(execution).getWriteCount()).isEqualTo(2);
@@ -134,7 +141,8 @@ class PurchaseAutoConfirmJobTest {
                 UPDATE seller_order SET status = 'SHIPPED', delivered_at = NULL, delivered_by_type = NULL
                 WHERE seller_order_id = ?""", sellerOrderOf(broken));
 
-        JobExecution first = run(LocalDate.of(2026, 12, 21), null);
+        JobExecution first = BatchRuns.start(jobOperator, purchaseAutoConfirmJob,
+                PurchaseAutoConfirmJobConfig.TARGET_DATE, LocalDate.of(2026, 12, 21));
 
         assertThat(first.getStatus()).isEqualTo(BatchStatus.COMPLETED);
         assertThat(step(first).getWriteCount()).isEqualTo(1);
@@ -146,7 +154,8 @@ class PurchaseAutoConfirmJobTest {
         jdbcTemplate.update("""
                 UPDATE seller_order SET status = 'DELIVERED', delivered_at = '2026-12-14 09:00:00', delivered_by_type = 'ADMIN'
                 WHERE seller_order_id = ?""", sellerOrderOf(broken));
-        JobExecution retry = run(LocalDate.of(2026, 12, 21), LocalDateTime.of(2026, 12, 21, 9, 0));
+        JobExecution retry = BatchRuns.start(jobOperator, purchaseAutoConfirmJob,
+                PurchaseAutoConfirmJobConfig.TARGET_DATE, LocalDate.of(2026, 12, 21));
 
         assertThat(step(retry).getWriteCount()).isEqualTo(1);   // 실패했던 상품만
         assertThat(itemRow(broken).get("status")).isEqualTo("CONFIRMED");
@@ -178,6 +187,7 @@ class PurchaseAutoConfirmJobTest {
 
     /**
      * 배송 완료된 판매자별 주문(배송비 3,000원)과 주문 상품 itemCount개. 자동 확정 예정 시각을 정해 넣는다.
+     *
      * @return 주문 상품 ID들
      */
     private long[] deliveredOrder(String autoConfirmAt, int itemCount) {
