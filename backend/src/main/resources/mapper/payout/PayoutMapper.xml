@@ -9,4 +9,12 @@
         VALUES (#{settlementId}, #{sellerId}, #{amount}, #{payoutDate}, #{status}, #{createdAt}, #{updatedAt})
     </insert>
 
+    <!-- idx_payout_seller (seller_id). 판매자 한 명의 지급은 1년에 52건 정도라 상태 조건은 인덱스 없이 걸러도 가볍다 -->
+    <select id="findEarliestReadyPayoutDate" resultType="java.time.LocalDate">
+        SELECT MIN(payout_date)
+        FROM payout
+        WHERE seller_id = #{sellerId}
+        AND status = 'READY'
+    </select>
+
 </mapper>

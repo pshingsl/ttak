@@ -37,6 +37,7 @@
 | 2.8 | 2026-12-10 | 4.9 발송 처리: 택배사 코드 목록, 송장번호 숫자 10~14자리, 같은 값 다시 요청은 200, 다른 값은 409, 동시 요청은 행 잠금 (#10 10-2) |
 | 2.9 | 2026-12-11 | 4.10 배송 완료: 관리자 API 같은 절에, 판매자 24시간, 이미 배송 완료면 200(처음 값), 관리자 작업 기록, 에러 표에 404 (#10 10-3) |
 | 3.0 | 2026-12-11 | 4.11 구매 확정: 이미 확정이면 200(처음 값), 주문 시점 요율·원 미만 버림·부가세, 무료배송이면 배송비 항목 없음 (#10 10-4) |
+| 3.1 | 2026-12-14 | 4.12~4.14, 4.16 정산 조회: from·to는 정산 기간 시작일 기준·선택, 다음 지급일은 가장 이른 지급 대기, `totalFeeVatAmount` 추가, 관리자 상세의 계좌는 은행 코드·예금주만 (#11 11-3) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -1255,11 +1256,21 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 `pendingBalance`와 `outstandingAmount`는 같은 계산(정산 대기 항목 합계)에서 나옵니다. 합계가 음수면 `pendingBalance`는 0, `outstandingAmount`는 그 절댓값입니다. (POL-22)
 
+정산 대기 항목은 아직 어떤 정산에도 들어가지 않은 항목(`PAYABLE`)입니다. 1차 확정으로 정산에 들어간 금액은 `lastSettlement`와 정산 내역에서 봅니다.
+
+- `nextPayoutDate`: 지급 대기(`READY`) 지급 중 가장 이른 지급일. 지급 대기가 없으면 `null` (#11 11-3 결정)
+- `lastSettlement`: 정산 기간 시작이 가장 늦은 정산 (상태 무관). 정산이 없으면 `null`
+
 ### 4.13 판매자 정산 내역
 
 `GET /api/seller/settlements?from=2026-11-01&to=2026-12-01&status=PAID&page=0&size=20` · 승인된 판매자 · FR-STL-10
 
 `from`은 포함, `to`는 미포함입니다. (`[from, to)`)
+
+- 기준은 **정산 기간 시작일**(`periodStart`)입니다. 예: `from=2026-11-23&to=2026-12-07`이면 11-23 주와 11-30 주 정산 (#11 11-3 결정)
+- `from`·`to`는 선택입니다. 둘 다 없으면 전체, 한쪽만 보내면 400. `from`이 `to`보다 앞이어야 하고 기간은 최대 1년
+- `status` 없으면 모든 상태. 날짜 형식은 `2026-11-01`
+- 정렬: 기간 시작이 늦은 정산부터
 
 응답 `200`, 페이징 형식. `content`의 각 항목:
 
@@ -1271,12 +1282,20 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
   "totalSaleAmount": 100000,
   "totalFeeAmount": 11000,
   "totalAdjustmentAmount": 0,
+  "totalFeeVatAmount": 0,
   "carryOverAmount": 0,
   "payoutAmount": 89000,
   "payoutDate": "2026-11-25",
   "status": "PAID"
 }
 ```
+
+
+`payoutAmount = totalSaleAmount - totalFeeAmount - totalFeeVatAmount + totalAdjustmentAmount + carryOverAmount`. `payoutDate`는 2차 확정 전(`PENDING`)이면 `null`입니다.
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_INPUT` | 400 | 기간 한쪽만, 1년 초과, `from`이 `to`보다 앞이 아님, 날짜 형식·상태 이름 오류, `size` 101 이상 |
 
 ### 4.14 판매자 정산 상세
 
@@ -1381,6 +1400,11 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 `GET /api/admin/payouts`, `GET /api/admin/payouts/{id}`
 
 판매자용 정산 API와 같은 형식에 판매자 정보가 더해집니다.
+
+- 정산 목록: 조건은 4.13과 같고 `sellerId`로 판매자를 고를 수 있습니다 (없으면 전체). 각 줄에 `sellerId`, `businessName`. 기간 시작이 늦은 정산부터, 같으면 판매자 ID 순서
+- 정산 상세: 4.14 + `sellerId`, `businessName`, `firstConfirmedAt`, `secondConfirmedAt`, 2차 확정 때 고정한 `bankCode`, `accountHolder`.
+  계좌번호는 보여주지 않습니다 (복호화하지 않음, 가린 계좌번호는 지급 상세에서, #11 11-3 결정). 2차 확정 전이면 계좌 칸과 `secondConfirmedAt`은 `null`
+
 지급 상세에는 시도 이력이 포함됩니다.
 
 ```json

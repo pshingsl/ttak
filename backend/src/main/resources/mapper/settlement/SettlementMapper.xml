@@ -79,4 +79,93 @@
         AND status = 'PENDING'
     </update>
 
+    <!-- ================================================================= -->
+    <!-- 조회 (11-3, FR-STL-10)                                             -->
+    <!-- ================================================================= -->
+
+    <resultMap id="settlementRowMap" type="com.ttak.settlement.dto.SettlementRow">
+        <constructor>
+            <arg column="settlement_id"           javaType="_long"/>
+            <arg column="seller_id"               javaType="_long"/>
+            <arg column="business_name"           javaType="string"/>
+            <arg column="period_start"            javaType="java.time.LocalDateTime"/>
+            <arg column="period_end"              javaType="java.time.LocalDateTime"/>
+            <arg column="status"                  javaType="string"/>
+            <arg column="total_sale_amount"       javaType="_long"/>
+            <arg column="total_fee_amount"        javaType="_long"/>
+            <arg column="total_fee_vat_amount"    javaType="_long"/>
+            <arg column="total_adjustment_amount" javaType="_long"/>
+            <arg column="carry_over_amount"       javaType="_long"/>
+            <arg column="payout_amount"           javaType="_long"/>
+            <arg column="payout_date"             javaType="java.time.LocalDate"/>
+            <arg column="bank_code"               javaType="string"/>
+            <arg column="account_holder"          javaType="string"/>
+            <arg column="first_confirmed_at"      javaType="java.time.LocalDateTime"/>
+            <arg column="second_confirmed_at"     javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      상호는 seller를 JOIN해서 읽는다. 화면에 보여줄 이름 하나라 seller 기능의 서비스를 거치지 않는다
+      (판매자 주문 목록이 seller를 JOIN하는 것과 같은 방식, 10-1). 계좌번호 암호문은 읽지 않는다
+    -->
+    <sql id="settlementRowColumns">
+        SELECT s.settlement_id, s.seller_id, sl.business_name, s.period_start, s.period_end, s.status,
+        s.total_sale_amount, s.total_fee_amount, s.total_fee_vat_amount, s.total_adjustment_amount,
+        s.carry_over_amount, s.payout_amount, s.payout_date, s.bank_code, s.account_holder,
+        s.first_confirmed_at, s.second_confirmed_at
+    </sql>
+
+    <!--
+      기간은 [periodFrom, periodTo) (BETWEEN 쓰지 않음). 판매자 화면은 uk_settlement_seller_period (seller_id, period_start),
+      관리자 전체 화면은 idx_settlement_period_status_seller (period_start, status, seller_id)를 탄다
+    -->
+    <sql id="settlementRowsWhere">
+        FROM settlement s
+        JOIN seller sl ON sl.seller_id = s.seller_id
+        <where>
+            <if test="sellerId != null">
+                AND s.seller_id = #{sellerId}
+            </if>
+            <if test="status != null">
+                AND s.status = #{status}
+            </if>
+            <if test="periodFrom != null">
+                AND s.period_start &gt;= #{periodFrom}
+                AND s.period_start &lt; #{periodTo}
+            </if>
+        </where>
+    </sql>
+
+    <select id="findRows" resultMap="settlementRowMap">
+        <include refid="settlementRowColumns"/>
+        <include refid="settlementRowsWhere"/>
+        ORDER BY s.period_start DESC, s.seller_id
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countRows" resultType="long">
+        SELECT COUNT(*)
+        <include refid="settlementRowsWhere"/>
+    </select>
+
+    <select id="findRow" resultMap="settlementRowMap">
+        <include refid="settlementRowColumns"/>
+        FROM settlement s
+        JOIN seller sl ON sl.seller_id = s.seller_id
+        WHERE s.settlement_id = #{settlementId}
+        <if test="sellerId != null">
+            AND s.seller_id = #{sellerId}
+        </if>
+    </select>
+
+    <select id="findLatestRow" resultMap="settlementRowMap">
+        <include refid="settlementRowColumns"/>
+        FROM settlement s
+        JOIN seller sl ON sl.seller_id = s.seller_id
+        WHERE s.seller_id = #{sellerId}
+        ORDER BY s.period_start DESC
+        LIMIT 1
+    </select>
+
 </mapper>

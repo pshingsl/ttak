@@ -90,4 +90,44 @@
         </foreach>
     </update>
 
+    <!-- ================================================================= -->
+    <!-- 조회 (11-3, FR-STL-10)                                             -->
+    <!-- ================================================================= -->
+
+    <resultMap id="settlementItemRowMap" type="com.ttak.settlement.dto.SettlementItemRow">
+        <constructor>
+            <arg column="settlement_item_id" javaType="_long"/>
+            <arg column="item_type"          javaType="string"/>
+            <arg column="product_name"       javaType="string"/>
+            <arg column="sale_amount"        javaType="_long"/>
+            <arg column="fee_rate_bps"       javaType="java.lang.Integer"/>
+            <arg column="fee_amount"         javaType="_long"/>
+            <arg column="fee_vat_amount"     javaType="_long"/>
+            <arg column="settle_amount"      javaType="_long"/>
+            <arg column="confirmed_at"       javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!--
+      상품명은 주문 상품의 주문 시점 상품명 (order_item.product_name). 화면 표시용이라 order 기능 서비스를 거치지 않고 JOIN.
+      배송비 항목은 order_item_id가 없어서 LEFT JOIN 결과가 null. idx_settlement_item_settlement (settlement_id, seller_id)
+    -->
+    <select id="findRowsBySettlement" resultMap="settlementItemRowMap">
+        SELECT si.settlement_item_id, si.item_type, oi.product_name, si.sale_amount, si.fee_rate_bps, si.fee_amount,
+        si.fee_vat_amount, si.settle_amount, si.confirmed_at
+        FROM settlement_item si
+        LEFT JOIN order_item oi ON oi.order_item_id = si.order_item_id
+        WHERE si.settlement_id = #{settlementId}
+        AND si.seller_id = #{sellerId}
+        ORDER BY si.confirmed_at, si.settlement_item_id
+    </select>
+
+    <!-- idx_settlement_item_seller_status (seller_id, status). 항목이 없으면 SUM이 NULL이라 COALESCE로 0 -->
+    <select id="sumPayableSettleAmount" resultType="long">
+        SELECT COALESCE(SUM(settle_amount), 0)
+        FROM settlement_item
+        WHERE seller_id = #{sellerId}
+        AND status = 'PAYABLE'
+    </select>
+
 </mapper>

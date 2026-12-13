@@ -7,5 +7,5 @@ public enum PayoutStatus {
     PAID,           // 지급 완료 (#12)
     WAITING_ADMIN,  // 관리자 확인 필요 (#12)
     DELAYED,        // P3
-    RETURNED        // P3
+    RETURNED        // P3 ■
 }
