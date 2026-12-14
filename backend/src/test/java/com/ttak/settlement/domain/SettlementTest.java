@@ -97,6 +97,20 @@ class SettlementTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("[T-44] 지급 완료: CONFIRMED만 PAID로. PENDING이면 예외")
+    void markPaid() {
+        Settlement pending = Settlement.firstConfirm(SELLER, PERIOD, List.of(sale(10_000)), NOW);
+        assertThatThrownBy(() -> pending.markPaid(NOW)).isInstanceOf(IllegalStateException.class);
+
+        pending.secondConfirm("004", new byte[30], "테스트예금주", LocalDate.of(2026, 12, 16), NOW);
+        pending.markPaid(NOW.plusDays(1));
+
+        assertThat(pending.getStatus()).isEqualTo(SettlementStatus.PAID);
+        assertThat(pending.getPayoutAmount()).isEqualTo(Money.of(8_800));   // 금액은 그대로
+        assertThatThrownBy(() -> pending.markPaid(NOW)).isInstanceOf(IllegalStateException.class);
+    }
+
     private static SettlementItem sale(long amount) {
         return SettlementItem.forSale(SELLER, 1L, Money.of(amount), FeeRate.ofBasisPoints(1_200), new FeeVatRate(0),
                 NOW, PERIOD.start(), NOW);

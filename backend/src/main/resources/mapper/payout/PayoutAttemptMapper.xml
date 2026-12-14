@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- payout_attempt 테이블 SQL (ERD payout_attempt, V11, POL-20) -->
+<mapper namespace="com.ttak.payout.mapper.PayoutAttemptMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="payoutAttemptId">
+        INSERT INTO payout_attempt (payout_id, attempt_no, idempotency_key, status, requested_at)
+        VALUES (#{payoutId}, #{attemptNo}, #{idempotencyKey}, #{status}, #{requestedAt})
+    </insert>
+
+    <select id="findByPayoutId" resultType="com.ttak.payout.domain.PayoutAttempt">
+        SELECT payout_attempt_id, payout_id, attempt_no, idempotency_key, status, bank_response_code,
+        bank_transaction_id, requested_at, responded_at
+        FROM payout_attempt
+        WHERE payout_id = #{payoutId}
+        ORDER BY attempt_no
+    </select>
+
+    <!--
+      현재 상태 조건이 전이 규칙이다 (결과가 정해진 시도는 다시 바꾸지 않음, state-machines 7장 ■).
+      성공으로 바뀌면 생성 칸 success_payout_id가 채워져, 같은 지급의 두 번째 성공은 uk_payout_attempt_success가 막는다
+    -->
+    <update id="updateResult">
+        UPDATE payout_attempt
+        SET status = #{attempt.status}, bank_response_code = #{attempt.bankResponseCode},
+        bank_transaction_id = #{attempt.bankTransactionId}, responded_at = #{attempt.respondedAt}
+        WHERE payout_attempt_id = #{attempt.payoutAttemptId}
+        AND status = #{expectedStatus}
+    </update>
+
+</mapper>

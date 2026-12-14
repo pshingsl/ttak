@@ -130,4 +130,13 @@ public class Settlement {
         this.secondConfirmedAt = Objects.requireNonNull(now, "now");
         this.updatedAt = now;
     }
+
+    /** T-44 지급 완료. 지급이 PAID가 되는 트랜잭션에서만 (T-53과 같은 트랜잭션). 금액·계좌는 바꾸지 않는다 */
+    public void markPaid(LocalDateTime now) {
+        if (status != SettlementStatus.CONFIRMED) {
+            throw new IllegalStateException("CONFIRMED 정산만 지급 완료가 될 수 있습니다: settlementId=" + settlementId + ", status=" + status);
+        }
+        this.status = SettlementStatus.PAID;
+        this.updatedAt = Objects.requireNonNull(now, "now");
+    }
 }
