@@ -42,6 +42,10 @@ ttak:
   toss:
     secret-key: test_sk_fake_for_ci_only
 
+  # 모의 은행 가짜 주소. 통합 테스트는 은행을 부르지 않는다 (12-3부터 가짜 BankClient로 바꿔 끼움)
+  bank:
+    base-url: http://localhost:1
+
   # 테스트가 올린 이미지는 build 폴더에 둔다 (gradlew clean으로 같이 지워지고, Git에 올라가지 않음)
   image:
     storage-dir: build/test-images

@@ -14,6 +14,7 @@
 | 0.6 | 2026-12-14 | T-40·T-31 처리 순서와 다시 실행 (#11 11-1) |
 | 0.7 | 2026-12-14 | T-41 1차 확정 완료는 실행 이력으로 판단, 0원 이하는 409 `SETTLEMENT_NOT_PAYABLE`(P2 이월 전까지), 계좌 없음은 `SELLER_ACCOUNT_NOT_FOUND`로 그 판매자만 실패. T-50은 `PayoutService.createReady` (MANDATORY) (#11 11-2) |
 | 0.8 | 2026-12-14 | 7장: `DEFERRED`를 P1로, `REQUESTED`는 일정 시간이 지난 것만 조회, 판단 순서(`PayoutPlan`) (#12 12-0) |
+| 0.9 | 2026-12-14 | 7장 T-61: 연결 실패는 `DEFERRED`, 5xx·본문 오류는 `UNKNOWN`, 422는 `FAILED` (POL-20 표, #12 12-2) |
 
 ---
 
@@ -214,8 +215,8 @@
 | ID | 현재 → 다음 | 언제 | 조건 | 근거 |
 |---|---|---|---|---|
 | T-60 | (생성) → `REQUESTED` | 지급 배치 | **이전 시도가 모두 결과가 정해졌고(`FAILED`·`DEFERRED`), 성공한 시도가 없음.** 새 멱등 키 `지급ID-시도번호`. 저장 후 커밋 | POL-20 |
-| T-61 | `REQUESTED` → `SUCCEEDED` / `FAILED` / `DEFERRED` | 은행 응답 | 응답 코드 그대로 | POL-19 |
-| T-62 | `REQUESTED` → `UNKNOWN` | 은행 응답 없음 (제한 시간 초과) | | POL-20, 30 |
+| T-61 | `REQUESTED` → `SUCCEEDED` / `FAILED` / `DEFERRED` | 은행 응답 | 응답 코드 그대로. 연결 자체가 안 되면 `DEFERRED`(`CONNECTION_FAILED`), 422면 `FAILED`(`INVALID_REQUEST`) (#12 12-2) | POL-19, 20 |
+| T-62 | `REQUESTED` → `UNKNOWN` | 은행 응답 없음 (응답 제한 시간 초과), 5xx(503 점검 중 제외), 본문을 읽을 수 없음 (#12 12-2) | | POL-20, 30 |
 | T-63 | `UNKNOWN` → `SUCCEEDED` / `FAILED` | 다음 배치 실행(30분 뒤) 때 은행에 이 시도 결과 조회 | 조회 결과 그대로. **"기록 없음"(404)은 `FAILED`** | POL-20, FR-PAY-03 |
 
 - **`UNKNOWN`인 시도가 있으면 새 시도를 만들지 않습니다.** 결과를 모르는 상태에서 새로 보내면 중복 송금이 생길 수 있습니다. (POL-20)
