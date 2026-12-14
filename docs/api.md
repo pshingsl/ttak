@@ -337,7 +337,7 @@ POST /api/admin/batch-jobs/settlementFirstConfirmJob/runs
 
 ### 3.10 모의 은행 (외부 시스템)
 
-모의 은행은 정산 서버와 **별도 컨테이너**로 띄웁니다.
+모의 은행은 정산 서버와 **별도 컨테이너**로 띄웁니다. 같은 저장소의 `mock-bank/` Spring Boot 앱이고, 받은 송금은 MySQL `mock_bank` 스키마에 기록합니다 (POL-19, #12 결정).
 같은 애플리케이션 안에 두면, 응답 없음이나 점검 중 같은 외부 장애를 실제 네트워크 상황처럼 재현할 수 없기 때문입니다.
 
 | 메서드 | URL | 설명 |

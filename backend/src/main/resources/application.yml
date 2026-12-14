@@ -79,7 +79,7 @@ ttak:
     settlement-cycle: WEEKLY                 # POL-14
     auto-confirm-days: 7                     # POL-09
     delivery-min-days-after-ship: 1          # POL-09
-    payout-max-attempts: 3                   # POL-20
+    payout-max-attempts: 1                   # POL-20. P1은 명확한 실패 1번이면 관리자 확인 대기, P2(FR-PAY-04)에서 3
     fee-vat-rate-bps: 0                      # POL-06 (수수료 부가세 0%로 시작. 10%면 1000)
     fee-rate-max-bps: 3000                   # POL-03 (30%)
     fee-rate-confirm-threshold-bps: 500      # POL-03 (5%p 이상 바꾸면 확인)
