@@ -60,7 +60,8 @@ public class SettlementSecondConfirmService {
         LocalDate payoutDate = new SettlementPeriodPolicy(policy.settlementCycle()).payoutDateOf(period);
         LocalDateTime now = LocalDateTime.now(clock);
 
-        settlement.secondConfirm(account.bankCode(), account.accountNumberEnc(), account.accountHolder(), payoutDate, now);
+        settlement.secondConfirm(account.bankCode(), account.accountNumberEnc(), account.accountNumberMasked(),
+                account.accountHolder(), payoutDate, now);
         if (settlementMapper.secondConfirm(settlement) == 0) {
             throw new IllegalStateException("잠근 정산의 2차 확정 UPDATE가 0행: settlementId=" + settlement.getSettlementId());
         }

@@ -35,11 +35,12 @@ public class PayoutService {
 
 
     /**
-     * 판매자의 다음 지급일 = 지급 대기(READY) 지급 중 가장 이른 지급일 (정산 요약 api.md 4.12, 11-3 결정).
-     * 확정된 돈만 말한다. 지급 대기가 없으면 빈 값
+     * 판매자의 다음 지급일 = 지급 대기(READY)·보내는 중(IN_PROGRESS) 지급 중 가장 이른 지급일 (정산 요약 api.md 4.12).
+     * 확정된 돈만 말한다 (11-3 결정). 보내는 중도 넣는 이유: 지급일 10:00 실행 중에 다음 주 날짜가 보이지 않게 (#12 12-5 결정).
+     * 관리자 확인 대기(WAITING_ADMIN)는 언제 나갈지 모르니 넣지 않는다. 해당 지급이 없으면 빈 값
      */
     @Transactional(readOnly = true)
     public Optional<LocalDate> findNextPayoutDate(long sellerId) {
-        return Optional.ofNullable(payoutMapper.findEarliestReadyPayoutDate(sellerId));
+        return Optional.ofNullable(payoutMapper.findEarliestUpcomingPayoutDate(sellerId));
     }
 }

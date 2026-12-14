@@ -37,6 +37,7 @@ public class Settlement {
     private LocalDate payoutDate;
     private String bankCode;
     private byte[] accountNumberEnc;
+    private String accountNumberMasked;
     private String accountHolder;
     private LocalDateTime firstConfirmedAt;
     private LocalDateTime secondConfirmedAt;
@@ -111,10 +112,11 @@ public class Settlement {
      *  - 최종 금액이 0원 이하면 409 SETTLEMENT_NOT_PAYABLE (P2: 이월 T-43. P1에는 차감이 없어 생기지 않는다)
      * 보류(T-42)와 1차 확정 이후의 환불·조정 반영은 P2 (POL-17 1, 2번)
      *
-     * @param accountNumberEnc 판매자 계좌번호 암호문 그대로 (복호화하지 않고 복사)
+     * @param accountNumberEnc    판매자 계좌번호 암호문 그대로 (복호화하지 않고 복사)
+     * @param accountNumberMasked 화면용 가린 계좌번호 그대로 (관리자 지급 상세용, POL-37, #12 12-5)
      */
-    public void secondConfirm(String bankCode, byte[] accountNumberEnc, String accountHolder, LocalDate payoutDate,
-                              LocalDateTime now) {
+    public void secondConfirm(String bankCode, byte[] accountNumberEnc, String accountNumberMasked, String accountHolder,
+                              LocalDate payoutDate, LocalDateTime now) {
         if (status != SettlementStatus.PENDING) {
             throw new IllegalStateException("PENDING 정산만 2차 확정할 수 있습니다: settlementId=" + settlementId + ", status=" + status);
         }
@@ -123,7 +125,8 @@ public class Settlement {
                     "settlementId=" + settlementId + ", payoutAmount=" + payoutAmount.value());
         }
         this.bankCode = Objects.requireNonNull(bankCode, "bankCode");
-        this.accountNumberEnc = Objects.requireNonNull(accountNumberEnc, "accountNumberEnc");
+        this.accountNumberEnc = Objects.requireNonNull(accountNumberEnc, "accountNumberEnc");          // 암호문 (지급 때 복호화)
+        this.accountNumberMasked = Objects.requireNonNull(accountNumberMasked, "accountNumberMasked");  // 가린 값 (화면용)
         this.accountHolder = Objects.requireNonNull(accountHolder, "accountHolder");
         this.payoutDate = Objects.requireNonNull(payoutDate, "payoutDate");
         this.status = SettlementStatus.CONFIRMED;
@@ -139,4 +142,5 @@ public class Settlement {
         this.status = SettlementStatus.PAID;
         this.updatedAt = Objects.requireNonNull(now, "now");
     }
+
 }

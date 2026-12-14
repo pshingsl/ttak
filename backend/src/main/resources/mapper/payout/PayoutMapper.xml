@@ -9,14 +9,17 @@
         VALUES (#{settlementId}, #{sellerId}, #{amount}, #{payoutDate}, #{status}, #{createdAt}, #{updatedAt})
     </insert>
 
-    <!-- idx_payout_seller (seller_id). 판매자 한 명의 지급은 1년에 52건 정도라 상태 조건은 인덱스 없이 걸러도 가볍다 -->
-    <select id="findEarliestReadyPayoutDate" resultType="java.time.LocalDate">
+    <!--
+    다음 지급일: 지급 대기 + 보내는 중 (#12 12-5 결정. 지급일 10:00 실행 중에 다음 주 날짜가 보이지 않게).
+    관리자 확인 대기(WAITING_ADMIN)는 언제 나갈지 모르니 넣지 않는다.
+    idx_payout_seller (seller_id). 판매자 한 명의 지급은 1년에 52건 정도라 상태 조건은 인덱스 없이 걸러도 가볍다
+  -->
+    <select id="findEarliestUpcomingPayoutDate" resultType="java.time.LocalDate">
         SELECT MIN(payout_date)
         FROM payout
         WHERE seller_id = #{sellerId}
-        AND status = 'READY'
+        AND status IN ('READY', 'IN_PROGRESS')
     </select>
-
 
     <!-- Money는 MoneyTypeHandler, 상태는 Enum 이름 -->
     <resultMap id="payoutMap" type="com.ttak.payout.domain.Payout">
@@ -58,6 +61,71 @@
         AND payout_id &gt; #{afterPayoutId}
         ORDER BY payout_id
         LIMIT #{limit}
+    </select>
+
+    <!-- ================================================================= -->
+    <!-- 관리자 조회 (api.md 4.16, #12 12-5)                                 -->
+    <!-- ================================================================= -->
+
+    <resultMap id="payoutRowMap" type="com.ttak.payout.dto.PayoutRow">
+        <constructor>
+            <arg column="payout_id"     javaType="_long"/>
+            <arg column="settlement_id" javaType="_long"/>
+            <arg column="seller_id"     javaType="_long"/>
+            <arg column="business_name" javaType="string"/>
+            <arg column="amount"        javaType="_long"/>
+            <arg column="payout_date"   javaType="java.time.LocalDate"/>
+            <arg column="status"        javaType="string"/>
+            <arg column="paid_at"       javaType="java.time.LocalDateTime"/>
+            <arg column="created_at"    javaType="java.time.LocalDateTime"/>
+            <arg column="updated_at"    javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+
+    <!-- 상호는 seller를 JOIN해서 읽는다 (화면에 보여줄 이름 하나, 정산 조회와 같은 방식 11-3) -->
+    <sql id="payoutRowColumns">
+        SELECT p.payout_id, p.settlement_id, p.seller_id, sl.business_name, p.amount, p.payout_date, p.status,
+        p.paid_at, p.created_at, p.updated_at
+    </sql>
+
+    <!--
+      지급일 범위는 [dateFrom, dateTo). 둘 다 있거나 둘 다 없다 (PayoutSearchRange가 보장).
+      판매자를 고르면 idx_payout_seller, 상태를 고르면 idx_payout_status_date를 쓴다
+    -->
+    <sql id="payoutRowsWhere">
+        FROM payout p
+        JOIN seller sl ON sl.seller_id = p.seller_id
+        <where>
+            <if test="sellerId != null">
+                AND p.seller_id = #{sellerId}
+            </if>
+            <if test="status != null">
+                AND p.status = #{status}
+            </if>
+            <if test="dateFrom != null">
+                AND p.payout_date &gt;= #{dateFrom}
+                AND p.payout_date &lt; #{dateTo}
+            </if>
+        </where>
+    </sql>
+
+    <select id="findRows" resultMap="payoutRowMap">
+        <include refid="payoutRowColumns"/>
+        <include refid="payoutRowsWhere"/>
+        ORDER BY p.payout_date DESC, p.payout_id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countRows" resultType="long">
+        SELECT COUNT(*)
+        <include refid="payoutRowsWhere"/>
+    </select>
+
+    <select id="findRow" resultMap="payoutRowMap">
+        <include refid="payoutRowColumns"/>
+        FROM payout p
+        JOIN seller sl ON sl.seller_id = p.seller_id
+        WHERE p.payout_id = #{payoutId}
     </select>
 
 </mapper>

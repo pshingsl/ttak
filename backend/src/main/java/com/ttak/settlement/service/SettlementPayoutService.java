@@ -3,6 +3,7 @@ package com.ttak.settlement.service;
 import com.ttak.settlement.domain.Settlement;
 import com.ttak.settlement.domain.SettlementStatus;
 import com.ttak.settlement.dto.SettlementPayoutAccount;
+import com.ttak.settlement.dto.SettlementAccountView;
 import com.ttak.settlement.mapper.SettlementMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,16 @@ public class SettlementPayoutService {
     @Transactional(readOnly = true)
     public SettlementPayoutAccount getFixedAccount(long settlementId) {
         return settlementMapper.findPayoutAccount(settlementId)
+                .orElseThrow(() -> new IllegalStateException("지급 계좌가 고정된 정산이 아닙니다: settlementId=" + settlementId));
+    }
+
+    /**
+     * 관리자 지급 상세에 보여줄 고정 계좌 (#12 12-5). 가린 값만, 복호화하지 않는다 (POL-37).
+     * 지급은 2차 확정 뒤에만 생기므로 없으면 버그라 IllegalStateException
+     */
+    @Transactional(readOnly = true)
+    public SettlementAccountView getAccountView(long settlementId) {
+        return settlementMapper.findAccountView(settlementId)
                 .orElseThrow(() -> new IllegalStateException("지급 계좌가 고정된 정산이 아닙니다: settlementId=" + settlementId));
     }
 

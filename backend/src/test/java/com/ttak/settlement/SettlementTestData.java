@@ -38,7 +38,7 @@ public class SettlementTestData {
         long settlementId = pendingSettlement(sellerId, periodStart, periodEnd, sale);
         jdbcTemplate.update("""
                 UPDATE settlement SET status = 'CONFIRMED', payout_date = ?, bank_code = '004', account_number_enc = ?,
-                    account_holder = '테스트예금주', second_confirmed_at = ?
+                    account_number_masked = '000-***-***123', account_holder = '테스트예금주', second_confirmed_at = ?
                 WHERE settlement_id = ?""", payoutDate, new byte[30], periodEnd, settlementId);
         jdbcTemplate.update("""
                 INSERT INTO payout (settlement_id, seller_id, amount, payout_date, status, created_at, updated_at)

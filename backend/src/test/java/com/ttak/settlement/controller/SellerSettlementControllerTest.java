@@ -88,6 +88,21 @@ class SellerSettlementControllerTest {
     }
 
     @Test
+    @DisplayName("[4.12, #12 12-5 결정] 다음 지급일은 보내는 중(IN_PROGRESS)도 넣고, 관리자 확인 대기(WAITING_ADMIN)는 넣지 않는다")
+    void nextPayoutDateIncludesInProgress() throws Exception {
+        long waiting = settlements.confirmedSettlement(sellerA, "2026-11-16 00:00:00", "2026-11-23 00:00:00",
+                10_000, "2026-11-25");
+        long sending = settlements.confirmedSettlement(sellerA, "2026-11-23 00:00:00", "2026-11-30 00:00:00",
+                10_000, "2026-12-02");
+        settlements.confirmedSettlement(sellerA, "2026-11-30 00:00:00", "2026-12-07 00:00:00", 10_000, "2026-12-09");
+        payoutStatus(waiting, "WAITING_ADMIN");
+        payoutStatus(sending, "IN_PROGRESS");
+
+        asSellerA("/api/seller/settlement-summary")
+                .andExpect(jsonPath("$.data.nextPayoutDate").value("2026-12-02"));
+    }
+
+    @Test
     @DisplayName("[4.12] 정산도 지급 대기도 대기 항목도 없으면 0, 0, null, null")
     void emptySummary() throws Exception {
         asSellerA("/api/seller/settlement-summary")
@@ -217,6 +232,11 @@ class SellerSettlementControllerTest {
     // =================================================================
     // 도우미
     // =================================================================
+
+    /** 정산의 지급 상태만 바꾼다 (진행 중·관리자 확인 대기는 paid_at이 없어 CHECK를 통과) */
+    private void payoutStatus(long settlementId, String status) {
+        jdbcTemplate.update("UPDATE payout SET status = ? WHERE settlement_id = ?", status, settlementId);
+    }
 
     /** 판매자 A로 GET. params는 이름, 값, 이름, 값 … 순서 */
     private ResultActions asSellerA(String url, String... params) throws Exception {
