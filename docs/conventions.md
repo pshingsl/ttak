@@ -1022,6 +1022,7 @@ GRAFANA_ADMIN_PASSWORD=<원하는 비밀번호>
 | 환경 | `.env`를 누가 읽나 |
 |---|---|
 | 로컬 (IntelliJ에서 실행) | `spring-dotenv`가 실행 폴더(`backend/`)의 `.env`를 읽음 (Ticksy와 같은 방식) |
+| 로컬 (`docker compose up`) | `docker-compose.yml`의 `env_file`이 `backend/.env`·`mock-bank/.env`를 그대로(`format: raw`) 넣고, 컨테이너 안 주소(`DB_URL`, `MOCK_BANK_URL` 등)만 `environment`로 덮어씀. `.dockerignore`로 `.env`는 이미지에 들어가지 않음 (#12 12-7) |
 | 배포 서버 | `docker-compose.yml`의 `env_file: .env`가 컨테이너에 넣음 |
 | GitHub Actions | `.env` 없음. `application-test.yml`의 가짜 값으로 테스트 |
 
@@ -1300,3 +1301,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 4.5 | 2026-12-14 | 16장: `ttak.bank.stale-request-after`, 모의 은행 포트 8090 (#12 12-2) |
 | 4.6 | 2026-12-15 | 11장: 가짜 은행 `FakeBankClient`도 `reset()`. 17장: 지급 Job의 점검 단계 (#12 12-4) |
 | 4.7 | 2026-12-15 | 17장 중복 방지: 유니크 위반 뒤 다시 읽기는 잠금 읽기 (#12 12-6) |
+| 4.8 | 2026-12-15 | 16장: `docker compose`로 실행할 때 `.env`가 들어가는 경로 (#12 12-7) |
