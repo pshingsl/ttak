@@ -2,10 +2,10 @@ package com.ttak.settlement.mapper;
 
 import com.ttak.settlement.domain.Settlement;
 import com.ttak.settlement.domain.SettlementStatus;
+import com.ttak.settlement.dto.SettlementPayoutAccount;
 import com.ttak.settlement.dto.SettlementRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
-
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +35,15 @@ public interface SettlementMapper {
     /** T-41. PENDING인 행만 바뀐다. @return 바뀐 행 수 */
     int secondConfirm(Settlement settlement);
 
+
+    /** 정산 한 건을 읽으면서 잠근다 (지급 완료 T-44) */
+    Optional<Settlement> findByIdForUpdate(@Param("settlementId") long settlementId);
+
+    /** 상태만 바꾼다 (T-44). expectedStatus인 행만 바뀐다. @return 바뀐 행 수 */
+    int updateStatus(@Param("settlement") Settlement settlement, @Param("expectedStatus") SettlementStatus expectedStatus);
+
+    /** 지급에 쓸 고정 계좌 (2차 확정 때 복사한 것). CONFIRMED·PAID 정산만 */
+    Optional<SettlementPayoutAccount> findPayoutAccount(@Param("settlementId") long settlementId);
 
     // =================================================================
     // 조회 (11-3, FR-STL-10). 화면 목록이라 OFFSET 쪽 나누기를 쓴다 (처리하면서 읽는 배치가 아님)

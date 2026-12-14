@@ -26,6 +26,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @ActiveProfiles("test")
-@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, TestPgConfiguration.class}) // 진짜 Toss 대신 FakePgClient를 씀
+@Import({TestcontainersConfiguration.class, TestClockConfiguration.class, TestPgConfiguration.class,
+        TestBankConfiguration.class}) // 진짜 Toss·모의 은행 대신 FakePgClient·FakeBankClient를 씀
 public @interface IntegrationTest {
 }

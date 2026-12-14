@@ -17,4 +17,33 @@
         AND status = 'READY'
     </select>
 
+
+    <!-- Money는 MoneyTypeHandler, 상태는 Enum 이름 -->
+    <resultMap id="payoutMap" type="com.ttak.payout.domain.Payout">
+        <id property="payoutId" column="payout_id"/>
+        <result property="settlementId" column="settlement_id"/>
+        <result property="sellerId" column="seller_id"/>
+        <result property="amount" column="amount"/>
+        <result property="payoutDate" column="payout_date"/>
+        <result property="status" column="status"/>
+        <result property="paidAt" column="paid_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findForUpdate" resultMap="payoutMap">
+        SELECT payout_id, settlement_id, seller_id, amount, payout_date, status, paid_at, created_at, updated_at
+        FROM payout
+        WHERE payout_id = #{payoutId}
+        FOR UPDATE
+    </select>
+
+    <!-- 현재 상태 조건이 전이 규칙이다. 금액·지급일은 바꾸지 않는다 -->
+    <update id="updateStatus">
+        UPDATE payout
+        SET status = #{payout.status}, paid_at = #{payout.paidAt}, updated_at = #{payout.updatedAt}
+        WHERE payout_id = #{payout.payoutId}
+        AND status = #{expectedStatus}
+    </update>
+
 </mapper>

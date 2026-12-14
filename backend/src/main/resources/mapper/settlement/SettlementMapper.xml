@@ -79,6 +79,41 @@
         AND status = 'PENDING'
     </update>
 
+
+    <!-- 지급 완료(T-44)용. PK로 한 행 -->
+    <select id="findByIdForUpdate" resultMap="settlementMap">
+        SELECT settlement_id, seller_id, period_start, period_end, status, total_sale_amount, total_fee_amount,
+        total_fee_vat_amount, total_adjustment_amount, carry_over_amount, payout_amount, payout_date, bank_code,
+        account_number_enc, account_holder, first_confirmed_at, second_confirmed_at, created_at, updated_at
+        FROM settlement
+        WHERE settlement_id = #{settlementId}
+        FOR UPDATE
+    </select>
+
+    <!-- 상태 전이(T-44). 현재 상태 조건이 전이 규칙이다. 금액·계좌 칸은 건드리지 않는다 (POL-27) -->
+    <update id="updateStatus">
+        UPDATE settlement
+        SET status = #{settlement.status}, updated_at = #{settlement.updatedAt}
+        WHERE settlement_id = #{settlement.settlementId}
+        AND status = #{expectedStatus}
+    </update>
+
+    <!-- 지급에 쓸 고정 계좌 (T-41에서 복사). 복호화는 지급 서비스가 보내기 직전에 한다 -->
+    <resultMap id="settlementPayoutAccountMap" type="com.ttak.settlement.dto.SettlementPayoutAccount">
+        <constructor>
+            <arg column="bank_code"          javaType="string"/>
+            <arg column="account_number_enc" javaType="_byte[]"/>
+            <arg column="account_holder"     javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findPayoutAccount" resultMap="settlementPayoutAccountMap">
+        SELECT bank_code, account_number_enc, account_holder
+        FROM settlement
+        WHERE settlement_id = #{settlementId}
+        AND status IN ('CONFIRMED', 'PAID')
+    </select>
+
     <!-- ================================================================= -->
     <!-- 조회 (11-3, FR-STL-10)                                             -->
     <!-- ================================================================= -->
