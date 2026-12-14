@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /** payout 테이블 SQL. SQL은 resources/mapper/payout/PayoutMapper.xml */
@@ -23,4 +24,12 @@ public interface PayoutMapper {
 
     /** 상태 전이 (T-51, T-53, T-54). expectedStatus인 행만 바뀐다. @return 바뀐 행 수 */
     int updateStatus(@Param("payout") Payout payout, @Param("expectedStatus") PayoutStatus expectedStatus);
+
+
+    /**
+     * 지급 배치 대상 (READY, IN_PROGRESS, payout_date ≤ payoutDate). 지급 ID 순서로 afterPayoutId 다음부터 limit개.
+     * 처리하면 PAID 등으로 빠지므로 마지막 ID 다음부터 읽는다 (conventions.md 17장)
+     */
+    List<Long> findDuePayoutIds(@Param("payoutDate") LocalDate payoutDate, @Param("afterPayoutId") long afterPayoutId,
+                                @Param("limit") int limit);
 }

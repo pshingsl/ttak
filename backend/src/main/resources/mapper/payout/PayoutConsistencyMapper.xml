@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 지급 정합성 점검 쿼리 (NFR-INT-03, #12 12-4). 읽기만 한다. 기간은 [dayStart, dayEnd) -->
+<mapper namespace="com.ttak.payout.mapper.PayoutConsistencyMapper">
+
+    <!-- 그날 완료된 지급 중 성공 시도가 정확히 하나가 아닌 것 (둘 이상은 uk_payout_attempt_success가 막아서, 실제로는 0개를 잡는다) -->
+    <select id="findPaidWithoutOneSuccess" resultType="long">
+        SELECT p.payout_id
+        FROM payout p
+        WHERE p.status = 'PAID'
+        AND p.paid_at &gt;= #{dayStart}
+        AND p.paid_at &lt; #{dayEnd}
+        AND (SELECT COUNT(*) FROM payout_attempt pa
+        WHERE pa.payout_id = p.payout_id AND pa.status = 'SUCCEEDED') &lt;&gt; 1
+        ORDER BY p.payout_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 그날 성공한 시도의 지급이 완료(PAID)·반송(RETURNED, P3)이 아닌 것: 돈은 나갔는데 완료 처리가 안 됨 -->
+    <select id="findSuccessNotPaid" resultType="long">
+        SELECT p.payout_id
+        FROM payout_attempt pa
+        JOIN payout p ON p.payout_id = pa.payout_id
+        WHERE pa.status = 'SUCCEEDED'
+        AND pa.responded_at &gt;= #{dayStart}
+        AND pa.responded_at &lt; #{dayEnd}
+        AND p.status NOT IN ('PAID', 'RETURNED')
+        ORDER BY p.payout_id
+        LIMIT #{limit}
+    </select>
+
+    <!-- 그날 완료된 지급의 정산이 PAID가 아닌 것 (T-53과 T-44는 같은 트랜잭션이어야 함) -->
+    <select id="findSettlementNotPaid" resultType="long">
+        SELECT p.payout_id
+        FROM payout p
+        JOIN settlement s ON s.settlement_id = p.settlement_id
+        WHERE p.status = 'PAID'
+        AND p.paid_at &gt;= #{dayStart}
+        AND p.paid_at &lt; #{dayEnd}
+        AND s.status &lt;&gt; 'PAID'
+        ORDER BY p.payout_id
+        LIMIT #{limit}
+    </select>
+
+</mapper>
