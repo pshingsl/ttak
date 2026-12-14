@@ -130,6 +130,14 @@ ttak:
     connect-timeout: 3s                      # POL-30 연결
     read-timeout: 10s                        # POL-30 응답 (결제 승인·단건 조회)
 
+  # 모의 은행 (POL-19, POL-30, #12 12-2). 주소는 환경변수로만, 기본값 없음 (conventions.md 16장)
+  bank:
+    base-url: ${MOCK_BANK_URL}
+    connect-timeout: 3s                      # POL-30 연결
+    read-timeout: 10s                        # POL-30 응답
+    # "요청함" 상태로 남은 시도를 "앱이 호출 중에 멈춤"으로 보고 조회하기까지 (12-0 약점 ①). 연결+응답 제한보다 길어야 함
+    stale-request-after: 5m
+
   # 데모 계정 (FR-AUTH-07, S-10). README에 공개하는 계정이라 비밀이 아니다 → 환경변수가 아니라 여기 둔다
   # 실서비스로 바뀌면 이 목록을 비우면 된다 (ERD 0장 "데모 데이터 초기화")
   demo:
