@@ -15,6 +15,7 @@
 | 0.7 | 2026-12-14 | T-41 1차 확정 완료는 실행 이력으로 판단, 0원 이하는 409 `SETTLEMENT_NOT_PAYABLE`(P2 이월 전까지), 계좌 없음은 `SELLER_ACCOUNT_NOT_FOUND`로 그 판매자만 실패. T-50은 `PayoutService.createReady` (MANDATORY) (#11 11-2) |
 | 0.8 | 2026-12-14 | 7장: `DEFERRED`를 P1로, `REQUESTED`는 일정 시간이 지난 것만 조회, 판단 순서(`PayoutPlan`) (#12 12-0) |
 | 0.9 | 2026-12-14 | 7장 T-61: 연결 실패는 `DEFERRED`, 5xx·본문 오류는 `UNKNOWN`, 422는 `FAILED` (POL-20 표, #12 12-2) |
+| 1.0 | 2026-12-14 | 6장: 지급 하나의 처리 순서(트랜잭션 두 개 + 사이의 은행 호출), 실행마다 은행 호출 한 번, T-44는 `SettlementPayoutService.markPaid` (#12 12-3) |
 
 ---
 
@@ -201,6 +202,12 @@
 | T-57 | `PAID` → `RETURNED` | 은행 반송 알림 | | `markReturned(at)` | P3, POL-32 |
 
 - **`PAID`는 시도 하나가 `SUCCEEDED`일 때만** 됩니다. 성공한 시도는 지급당 하나뿐입니다. (`success_payout_id` 유니크, NFR-INT-04)
+- 지급 하나의 처리 순서 (`PayoutProcessService`, #12 12-3)
+  1. 트랜잭션 1 (`PayoutAttemptService.prepare`): 지급을 잠그고(`FOR UPDATE`) `PayoutPlan`으로 할 일을 정함. 보낼 거면 T-51(`READY`면)과 T-60(시도 저장) 후 커밋
+  2. 트랜잭션 밖에서 은행 송금 또는 결과 조회 (POL-30). 계좌번호는 이때만 복호화
+  3. 트랜잭션 2 (`record`): 지급을 다시 잠그고 시도에 결과(T-61 ~ T-63). 성공이면 T-53 + 정산 T-44(`SettlementPayoutService.markPaid`, MANDATORY), 실패가 최대 횟수면 T-54
+  - 실행마다 지급 하나에 은행 호출은 **한 번**입니다. 점검 중·응답 없음·실패(횟수 남음)는 `IN_PROGRESS`로 두고 다음 실행(30분 뒤)에 이어서 합니다.
+  - 2와 3 사이에 앱이 멈추면 시도는 `REQUESTED`로 남고, `stale-request-after`(5분)가 지난 뒤의 실행이 조회합니다.
 
 ## 7. 지급 시도 (`payout_attempt`)
 
