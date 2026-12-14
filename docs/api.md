@@ -1425,8 +1425,6 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 - 정산 상세: 4.14 + `sellerId`, `businessName`, `firstConfirmedAt`, `secondConfirmedAt`, 2차 확정 때 고정한 `bankCode`, `accountHolder`.
   계좌번호는 보여주지 않습니다 (복호화하지 않음, 가린 계좌번호는 지급 상세에서, #11 11-3 결정). 2차 확정 전이면 계좌 칸과 `secondConfirmedAt`은 `null`
 
-지급 상세에는 시도 이력이 포함됩니다.
-
 - 지급 목록 (#12 12-5): `GET /api/admin/payouts?sellerId=&status=WAITING_ADMIN&from=2026-11-01&to=2026-12-01&page=0&size=20`
   - 조건은 모두 선택. `status`는 `READY`, `IN_PROGRESS`, `PAID`, `WAITING_ADMIN` (P3: `DELAYED`, `RETURNED`)
   - `from`·`to`는 **지급일** 기준 `[from, to)`, 둘 다 보내거나 둘 다 빼고, 최대 1년 (정산 목록과 같은 규칙)
