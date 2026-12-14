@@ -1,0 +1,11 @@
+# 자동 테스트 전용 설정 (@MockBankTest에서만 읽힘). DB는 Testcontainers가 띄운 MySQL로 바뀐다 (@ServiceConnection)
+# 아래 값은 모두 가짜라 Git에 올려도 된다 (.env가 없는 GitHub Actions에서도 서버가 켜지게)
+spring:
+  datasource:
+    url: jdbc:mysql://not-used/fake
+    username: fake
+    password: fake
+
+mock-bank:
+  # 888 응답 지연을 짧게 (테스트 시간 절약). "늦게 온다"만 확인한다
+  no-response-delay: 300ms

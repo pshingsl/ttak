@@ -1,0 +1,38 @@
+# 모의 은행 테스트 자동 실행 (#12 12-1)
+# backend-ci와 같은 방식: PR을 dev 또는 main으로 올릴 때마다. paths 필터를 두지 않는 이유도 backend-ci와 같다
+name: mock-bank-ci
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mock-bank
+
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v6
+
+      - name: Java 21 (Temurin) 설치
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Gradle Wrapper 검증
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Gradle 설정 (캐시 포함)
+        uses: gradle/actions/setup-gradle@v6
+
+      # Testcontainers가 mysql:8.0.42를 띄운다 (backend와 같음)
+      - name: 테스트
+        run: ./gradlew test

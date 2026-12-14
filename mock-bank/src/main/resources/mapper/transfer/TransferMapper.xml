@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 모의 은행 송금 기록 (mock_bank.transfer) -->
+<mapper namespace="com.ttak.mockbank.transfer.mapper.TransferMapper">
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="transferId">
+        INSERT INTO transfer (idempotency_key, bank_code, account_number_masked, amount, result, response_code,
+        bank_transaction_id, created_at)
+        VALUES (#{idempotencyKey}, #{bankCode}, #{accountNumberMasked}, #{amount}, #{result}, #{responseCode},
+        #{bankTransactionId}, #{createdAt})
+    </insert>
+
+    <select id="findByIdempotencyKey" resultType="com.ttak.mockbank.transfer.domain.Transfer">
+        SELECT transfer_id, idempotency_key, bank_code, account_number_masked, amount, result, response_code,
+        bank_transaction_id, created_at
+        FROM transfer
+        WHERE idempotency_key = #{idempotencyKey}
+    </select>
+
+</mapper>
