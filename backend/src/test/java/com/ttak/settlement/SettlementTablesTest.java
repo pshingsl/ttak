@@ -80,6 +80,17 @@ class SettlementTablesTest {
     }
 
     @Test
+    @DisplayName("[V12, POL-37] 가린 계좌번호는 암호문이 있을 때만. V12 전 정산처럼 암호문만 있고 가린 값이 없는 것은 허용")
+    void maskedOnlyWithEnc() {
+        long id = pending(sellerId, PERIOD_START, 8_800);
+
+        assertRejected(() -> jdbcTemplate.update(
+                        "UPDATE settlement SET account_number_masked = '000-***-***123' WHERE settlement_id = ?", id),
+                "ck_settlement_masked");   // PENDING(암호문 없음)에 가린 값만
+        assertThatNoException().isThrownBy(() -> confirm(id));   // 가린 값 없이 확정 (V12 전 정산)
+    }
+
+    @Test
     @DisplayName("[T-41] 0원 이하 정산은 CONFIRMED가 될 수 없다 (0원 이하는 이월, P2)")
     void confirmedRequiresPositiveAmount() {
         jdbcTemplate.update("""

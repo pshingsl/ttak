@@ -27,6 +27,6 @@ public class SellerAccountQueryService {
         SellerAccount account = sellerAccountMapper.findCurrentBySellerId(sellerId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SELLER_ACCOUNT_NOT_FOUND, "sellerId=" + sellerId));
         return new SettlementAccountSnapshot(account.getBankCode(), account.getAccountNumberEnc(),
-                account.getAccountHolder());
+                account.getAccountNumberMasked(), account.getAccountHolder());
     }
 }

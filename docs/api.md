@@ -40,6 +40,7 @@
 | 3.1 | 2026-12-14 | 4.12~4.14, 4.16 정산 조회: from·to는 정산 기간 시작일 기준·선택, 다음 지급일은 가장 이른 지급 대기, `totalFeeVatAmount` 추가, 관리자 상세의 계좌는 은행 코드·예금주만 (#11 11-3) |
 | 3.2 | 2026-12-14 | 3.10 모의 은행: 요청 본문, 같은 키는 처음 결과, 점검 중은 기록 안 함, 잘못된 요청은 422 (#12 12-1) |
 | 3.3 | 2026-12-15 | 3.9 `payoutJob` 인자·대상·실행 시각, 겹치면 건너뜀 (#12 12-4) |
+| 3.4 | 2026-12-15 | 4.12 다음 지급일에 보내는 중(`IN_PROGRESS`) 포함. 4.16 지급 목록 조건·정렬, 지급 상세의 계좌(가린 번호)·시도 이력 칸 (#12 12-5) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -1274,7 +1275,8 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 정산 대기 항목은 아직 어떤 정산에도 들어가지 않은 항목(`PAYABLE`)입니다. 1차 확정으로 정산에 들어간 금액은 `lastSettlement`와 정산 내역에서 봅니다.
 
-- `nextPayoutDate`: 지급 대기(`READY`) 지급 중 가장 이른 지급일. 지급 대기가 없으면 `null` (#11 11-3 결정)
+- `nextPayoutDate`: 지급 대기(`READY`)·보내는 중(`IN_PROGRESS`) 지급 중 가장 이른 지급일. 없으면 `null` (#11 11-3, #12 12-5 결정).
+  관리자 확인 대기(`WAITING_ADMIN`)는 언제 나갈지 모르므로 넣지 않습니다
 - `lastSettlement`: 정산 기간 시작이 가장 늦은 정산 (상태 무관). 정산이 없으면 `null`
 
 ### 4.13 판매자 정산 내역
@@ -1423,10 +1425,24 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 지급 상세에는 시도 이력이 포함됩니다.
 
+- 지급 목록 (#12 12-5): `GET /api/admin/payouts?sellerId=&status=WAITING_ADMIN&from=2026-11-01&to=2026-12-01&page=0&size=20`
+  - 조건은 모두 선택. `status`는 `READY`, `IN_PROGRESS`, `PAID`, `WAITING_ADMIN` (P3: `DELAYED`, `RETURNED`)
+  - `from`·`to`는 **지급일** 기준 `[from, to)`, 둘 다 보내거나 둘 다 빼고, 최대 1년 (정산 목록과 같은 규칙)
+  - 지급일이 늦은 것부터, 같으면 지급 ID가 큰 것부터
+  - 각 줄: `payoutId`, `settlementId`, `sellerId`, `businessName`, `amount`, `payoutDate`, `status`, `paidAt`(완료 전 `null`), `updatedAt`
+- 지급 상세 (#12 12-5): 목록 한 줄 + `createdAt` + 보낸 계좌 `bankCode`, `accountNumberMasked`, `accountHolder` + `attempts`.
+  계좌는 2차 확정 때 고정한 값이고, 계좌번호는 가린 값만 보여줍니다 (POL-37: 화면 때문에 복호화하지 않음. V12 전에 2차 확정된 정산이면 `null`).
+  없는 지급은 `404 PAYOUT_NOT_FOUND`
+
+시도 이력은 시도 번호 순서입니다. `idempotencyKey`는 은행에 문의할 때 쓰는 번호이고, 결과를 모르는 시도(`REQUESTED`, `UNKNOWN`)는 `respondedAt`이 `null`입니다.
+
 ```json
+"accountNumberMasked": "110-***-***789",
 "attempts": [
-  { "attemptNo": 1, "status": "FAILED", "bankResponseCode": "INVALID_ACCOUNT", "requestedAt": "2026-11-25T10:00:01" },
-  { "attemptNo": 2, "status": "SUCCEEDED", "bankTransactionId": "MB-88231", "requestedAt": "2026-11-25T10:05:00" }
+  { "attemptNo": 1, "idempotencyKey": "501-1", "status": "DEFERRED", "bankResponseCode": "MAINTENANCE",
+    "bankTransactionId": null, "requestedAt": "2026-11-25T10:00:01", "respondedAt": "2026-11-25T10:00:02" },
+  { "attemptNo": 2, "idempotencyKey": "501-2", "status": "SUCCEEDED", "bankResponseCode": null,
+    "bankTransactionId": "MB-88231", "requestedAt": "2026-11-25T10:30:01", "respondedAt": "2026-11-25T10:30:02" }
 ]
 ```
 

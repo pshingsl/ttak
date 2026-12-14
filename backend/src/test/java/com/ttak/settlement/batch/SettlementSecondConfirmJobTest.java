@@ -98,6 +98,7 @@ class SettlementSecondConfirmJobTest {
         assertThat(settlement.get("payout_date").toString()).isEqualTo("2026-11-18");
         assertThat(settlement.get("bank_code")).isEqualTo("004");
         assertThat((byte[]) settlement.get("account_number_enc")).isEqualTo(enc);   // 암호문 그대로
+        assertThat(settlement.get("account_number_masked")).isEqualTo("000-***-***000");   // 가린 값도 그대로 (12-5)
         assertThat(settlement.get("second_confirmed_at").toString()).startsWith("2026-11-17");
 
         Map<String, Object> payout = jdbcTemplate.queryForMap(
@@ -219,7 +220,7 @@ class SettlementSecondConfirmJobTest {
     private Map<String, Object> settlement(long sellerId) {
         return jdbcTemplate.queryForMap("""
                 SELECT settlement_id, status, payout_amount, payout_date, bank_code, account_number_enc,
-                    second_confirmed_at
+                    account_number_masked, second_confirmed_at
                 FROM settlement WHERE seller_id = ? AND period_start = '2026-11-09 00:00:00'""", sellerId);
     }
 

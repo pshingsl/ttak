@@ -3,6 +3,7 @@ package com.ttak.settlement.mapper;
 import com.ttak.settlement.domain.Settlement;
 import com.ttak.settlement.domain.SettlementStatus;
 import com.ttak.settlement.dto.SettlementPayoutAccount;
+import com.ttak.settlement.dto.SettlementAccountView;
 import com.ttak.settlement.dto.SettlementRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -44,6 +45,9 @@ public interface SettlementMapper {
 
     /** 지급에 쓸 고정 계좌 (2차 확정 때 복사한 것). CONFIRMED·PAID 정산만 */
     Optional<SettlementPayoutAccount> findPayoutAccount(@Param("settlementId") long settlementId);
+
+    /** 관리자 지급 상세에 보여줄 고정 계좌 (은행 코드, 가린 계좌번호, 예금주). 2차 확정이 끝난 정산만 */
+    Optional<SettlementAccountView> findAccountView(@Param("settlementId") long settlementId);
 
     // =================================================================
     // 조회 (11-3, FR-STL-10). 화면 목록이라 OFFSET 쪽 나누기를 쓴다 (처리하면서 읽는 배치가 아님)

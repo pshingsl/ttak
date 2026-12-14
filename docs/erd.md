@@ -25,6 +25,7 @@
 | 1.6 | 2026-12-10 | `seller_order.courier`는 택배사 코드 목록 (#10 10-2) |
 | 1.7 | 2026-12-14 | V10: `settlement`·`payout`·`settlement_failure`(P1로, `job_name` 추가) 제약, 정산 항목 정산 외래 키(판매자 일치) (#11 11-0) |
 | 1.8 | 2026-12-14 | V11: `payout_attempt` 제약 (멱등 키 형식, 상태별 결과 칸, 성공은 지급당 하나) (#12 12-0) |
+| 1.9 | 2026-12-15 | V12: `settlement.account_number_masked` (2차 확정 때 가린 계좌번호도 복사, 관리자 지급 상세용), `ck_settlement_masked` (#12 12-5) |
 
 ---
 
@@ -734,6 +735,7 @@ erDiagram
 | hold_reason | VARCHAR(30) | NULL | `NO_ACCOUNT`, `ADMIN`, `NEGATIVE_STREAK`, `RETURNED` (POL-24) |
 | bank_code | VARCHAR(10) | NULL | **2차 확정 시점 계좌 고정** (POL-17) |
 | account_number_enc | VARBINARY(255) | NULL | 〃 |
+| account_number_masked | VARCHAR(30) | NULL | 〃 가린 계좌번호 (화면용, 복호화하지 않고 보여줌, POL-37). V12 전에 2차 확정된 정산은 NULL (#12 12-5) |
 | account_holder | VARCHAR(50) | NULL | 〃 |
 | first_confirmed_at | DATETIME | NOT NULL | 1차 확정 시각 |
 | second_confirmed_at | DATETIME | NULL | 2차 확정 시각 |
@@ -748,6 +750,7 @@ erDiagram
 - `ck_settlement_pending` — `PENDING`이면 2차 확정 시각·지급일·암호문이 없음
 - `ck_settlement_hold_reason` — 보류 사유는 `HELD`일 때만
 - `ck_settlement_status`, `ck_settlement_period`, `ck_settlement_enc_length`
+- `ck_settlement_masked` (V12) — 가린 계좌번호는 암호문이 있을 때만. 2차 확정 때 반드시 넣지만 V12 전 정산 때문에 NULL은 허용
 
 `CONFIRMED` 이후에는 금액 컬럼을 고치지 않습니다. (POL-27, NFR-INT-07)
 
