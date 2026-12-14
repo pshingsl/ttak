@@ -1,0 +1,12 @@
+# 이미지 빌드 때 Docker로 보내지 않는 파일. 특히 .env(비밀값)가 이미지 안에 들어가면 안 된다 (CLAUDE.md 절대 규칙)
+.env
+.env.*
+build/
+.gradle/
+out/
+bin/
+data/
+logs/
+*.log
+.idea/
+*.iml
