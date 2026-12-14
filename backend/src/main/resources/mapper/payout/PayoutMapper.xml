@@ -46,4 +46,18 @@
         AND status = #{expectedStatus}
     </update>
 
+    <!--
+      지급 배치 대상. idx_payout_status_date (status, payout_date)로 두 상태 × 날짜 범위를 찾고 지급 ID로 정렬한다.
+      대상이 하루 수천 건 수준이라 정렬 비용은 작다 (#13에서 EXPLAIN 확인)
+    -->
+    <select id="findDuePayoutIds" resultType="long">
+        SELECT payout_id
+        FROM payout
+        WHERE status IN ('READY', 'IN_PROGRESS')
+        AND payout_date &lt;= #{payoutDate}
+        AND payout_id &gt; #{afterPayoutId}
+        ORDER BY payout_id
+        LIMIT #{limit}
+    </select>
+
 </mapper>

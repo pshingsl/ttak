@@ -422,7 +422,7 @@ if (!schedule.isBookingOpen()) {
 - 앱 전체를 띄우는 통합 테스트는 `@SpringBootTest` 대신 **`@IntegrationTest`**를 붙입니다.
   `@ActiveProfiles("test")`를 빠뜨리면 내 PC에서는 `.env`의 진짜 비밀값을 읽어 통과하고, `.env`가 없는 GitHub Actions에서만 실패하기 때문입니다.
   `@IntegrationTest`는 `@SpringBootTest`, `@ActiveProfiles("test")`, `@Import(TestcontainersConfiguration.class)`를 한 번에 붙입니다.
-- 외부 API(Toss)는 인터페이스(`PgClient`) 뒤에 두고, 통합 테스트는 `@IntegrationTest`가 붙여 주는 가짜(`FakePgClient`)를 씁니다.
+- 외부 API(Toss, 모의 은행)는 인터페이스(`PgClient`, `BankClient`) 뒤에 두고, 통합 테스트는 `@IntegrationTest`가 붙여 주는 가짜(`FakePgClient`, `FakeBankClient`)를 씁니다 (#12 12-3).
   가짜는 모든 통합 테스트가 같이 쓰므로, 쓰는 테스트는 `@BeforeEach`에서 `reset()`합니다. 진짜 클라이언트는 `MockRestServiceServer`로 따로 테스트합니다 (9-4).
 - **시계(`TestClock`)를 움직이는 테스트는 `@BeforeEach`에서 `clock.reset(...)`을 먼저 하고, 토큰은 요청할 때마다 만듭니다.**
   `TestClock`은 모든 통합 테스트가 같이 쓰고, `JwtProvider`는 이 시계로 만료(30분)를 계산합니다. `setUp`에서 만든 토큰은 테스트 안에서 시계를 하루 옮기면 만료되어 401이 나고, 결과가 테스트 실행 순서에 따라 달라집니다 (#10 10-3).
@@ -1075,6 +1075,7 @@ Job 이름은 관리자 수동 실행 주소와 Spring Batch 실행 이력(`BATC
 - 실패한 판매자는 건너뛰고 `settlement_failure`에 원인을 남깁니다. 다음 실행 때 다시 처리 대상이 됩니다.
   원인(`error_message`)에는 **예외 종류와 우리 에러 코드만** 남깁니다 (예: `BusinessException SETTLEMENT_NOT_PAYABLE`). DB 예외의 원본 메시지는 SQL 값이 섞일 수 있어서 남기지 않고, 자세한 원인은 같은 `job_execution_id`의 서버 로그로 찾습니다 (#11 11-0).
 - 정산 확정 Job(1차·2차)은 마지막 단계로 그 기간의 정합성 점검(`SettlementConsistencyCheckTasklet`)을 둡니다. 틀리면 Job이 FAILED입니다 (requirements.md NFR-INT, #11 11-4).
+  지급 Job도 마지막 단계로 그날 완료분의 정합성 점검(`PayoutConsistencyCheckTasklet`)을 둡니다 (#12 12-4).
 - 배치 테스트는 `BatchRuns.start(...)`로 매번 새 실행을 만듭니다 (실행 이력이 테스트끼리 남아서). "같은 인자 두 번"을 확인하는 테스트만 같은 인자를 직접 넣습니다.
 - 구현 방식(chunk 크기 1 + 건너뛰기, 또는 판매자별 서비스 호출)은 뼈대를 만들 때 정하고, 정한 이유를 `docs/decisions/`에 남깁니다.
   → **정함: Tasklet + 대상마다 서비스 호출, Tasklet에는 트랜잭션 관리자를 주지 않음** (`docs/decisions/0003`, #10 10-5)
@@ -1294,3 +1295,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 4.3 | 2026-12-14 | 17장: 정산 확정 Job의 마지막 단계는 정합성 점검, 틀리면 FAILED (#11 11-4) |
 | 4.4 | 2026-12-14 | 3장: 모의 은행은 `mock-bank/` 별도 앱 (#12 12-1) |
 | 4.5 | 2026-12-14 | 16장: `ttak.bank.stale-request-after`, 모의 은행 포트 8090 (#12 12-2) |
+| 4.6 | 2026-12-15 | 11장: 가짜 은행 `FakeBankClient`도 `reset()`. 17장: 지급 Job의 점검 단계 (#12 12-4) |

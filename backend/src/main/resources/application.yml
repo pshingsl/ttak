@@ -93,6 +93,9 @@ ttak:
     settlement-first-confirm-cron: "0 0 2 * * MON"
     # 정산 2차 확정: 매주 화요일 02:00 (1차 확정 다음 날, POL-17)
     settlement-second-confirm-cron: "0 0 2 * * TUE"
+    # 지급: 매일 10:00부터 16:30까지 30분마다 + 17:00 한 번 (POL-18). 지급일이 된 지급만 처리하므로 매일 돈다
+    payout-cron: "0 0/30 10-16 * * *"
+    payout-last-cron: "0 0 17 * * *"
 
   # 로그인 시도·요청 수 제한 (S-02, NFR-SEC-10). 정책 숫자라 코드에 쓰지 않고 여기 둔다 (conventions.md 16장)
   auth-limit:
