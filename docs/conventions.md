@@ -1009,7 +1009,7 @@ KAKAO_REDIRECT_URI=http://localhost:8080/login/oauth2/code/kakao
 ACCOUNT_ENCRYPTION_KEY_V1=<32바이트 무작위 값을 Base64로>
 
 TOSS_SECRET_KEY=<토스 개발자센터의 테스트 시크릿 키>
-MOCK_BANK_URL=http://localhost:8081
+MOCK_BANK_URL=http://localhost:80
 
 GRAFANA_ADMIN_PASSWORD=<원하는 비밀번호>
 ```
