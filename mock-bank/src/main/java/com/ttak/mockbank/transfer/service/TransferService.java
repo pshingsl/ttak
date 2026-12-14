@@ -56,8 +56,10 @@ public class TransferService {
             // 보통 읽기가 그 시점의 값을 다시 보여줘서, 방금 커밋된 다른 요청의 기록이 보이지 않는다 → 빈 값 → 500 (#12 12-6에서 발견)
             Transfer first = transferMapper.findLatestByIdempotencyKey(idempotencyKey)
                     .orElseThrow(() -> new IllegalStateException("멱등 키 중복인데 기록이 없음: key=" + idempotencyKey));
-            return new Handled(Optional.of(transfer), false, outcome == TransferOutcome.SUCCEED_WITHOUT_RESPONSE);
+            return new Handled(Optional.of(first), false, false);          // ← catch 안: 먼저 저장된 결과(first)
         }
+        return new Handled(Optional.of(transfer), false, outcome == TransferOutcome.SUCCEED_WITHOUT_RESPONSE);   // ← catch 밖: 내가 저장한 결과
+    }   // ← transfer 메서드 끝
 
     /** 결과 조회 (POL-20의 응답 없음 후 조회). 없으면 빈 값 → 404 */
     @Transactional(readOnly = true)
