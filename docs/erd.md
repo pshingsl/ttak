@@ -24,6 +24,7 @@
 | 1.5 | 2026-12-10 | V9 `settlement_item`: 제약 이름, 연결 칸·금액식·부호·배송비 수수료 없음·정산 ID CHECK, 판매자 일치 복합 외래 키, `order_item.uk_order_item_id_seller`. 정산 외래 키는 #11 V10 (#10 10-0) |
 | 1.6 | 2026-12-10 | `seller_order.courier`는 택배사 코드 목록 (#10 10-2) |
 | 1.7 | 2026-12-14 | V10: `settlement`·`payout`·`settlement_failure`(P1로, `job_name` 추가) 제약, 정산 항목 정산 외래 키(판매자 일치) (#11 11-0) |
+| 1.8 | 2026-12-14 | V11: `payout_attempt` 제약 (멱등 키 형식, 상태별 결과 칸, 성공은 지급당 하나) (#12 12-0) |
 
 ---
 
@@ -864,6 +865,13 @@ UNIQUE KEY uk_payout_attempt_success (success_payout_id)
 ```
 
 지급 1건에 성공한 시도가 두 번 기록되려고 하면 DB가 막습니다. **중복 지급 0건(NFR-INT-03)의 마지막 방어선**입니다.
+
+**V11에서 더한 제약** (#12 12-0)
+- `uk_payout_attempt_idempotency_key (idempotency_key)`
+- `ck_payout_attempt_key`: `idempotency_key = CONCAT(payout_id, '-', attempt_no)` (멱등 키 형식, POL-20)
+- `ck_payout_attempt_no`: `attempt_no >= 1`
+- `ck_payout_attempt_result`: 결과 모름(`REQUESTED`, `UNKNOWN`)은 응답 시각·거래 ID 없음, 성공은 둘 다 있음, 실패·점검 중은 응답 시각·응답 코드 있음
+- `fk_payout_attempt_payout`. 지급별 시도 목록은 `uk_payout_attempt_no (payout_id, attempt_no)`로 읽음
 
 ---
 
