@@ -686,6 +686,7 @@ dump*.sql
 | `ADMIN_LOGIN_ID`, `ADMIN_PASSWORD` | 첫 관리자 계정 (FR-AUTH-04) | 아래 "관리자 계정" 참고. **비어 있으면 만들지 않고 넘어감** (기본값 없음 규칙의 예외) |
 | `ACCOUNT_ENCRYPTION_KEY_V1` | 계좌번호 암호화 키 1번 (POL-37). 32바이트를 Base64로 | **잃어버리면 그 키로 잠근 계좌번호를 복구할 수 없음.** 서버 밖에도 따로 보관. 키를 바꾸면 `_V2`를 추가하고 `_V1`은 지우지 않음 |
 | `IMAGE_STORAGE_DIR` | 상품 이미지 저장 폴더 (8-2) | **비밀이 아니라 기본값(`./data/images`)이 있음.** 배포 서버는 Docker 볼륨 경로. **백업 대상** (#13) |
+| `DEMO_RESET_ENABLED` | 매일 04:00 데모 데이터 초기화 (FR-AUTH-07, ADR 0004) | **비밀이 아니라 기본값(`false`)이 있음.** 배포 서버만 `true` |
 | `TOSS_SECRET_KEY` | 결제 승인, 취소 | |
 | `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 로그인 (P2) | 리다이렉트 주소는 로컬과 서버가 다름 |
 | `MOCK_BANK_URL` | 모의 은행 주소 | |
@@ -836,11 +837,18 @@ ttak:
     max-size: 5MB
     url-prefix: /images/
 
-  # 데모 계정 (FR-AUTH-07, 설계 재검토 S-10). 비밀번호가 아니라 아이디만이라 비밀값 아님
+  # 데모 계정 (FR-AUTH-07, 설계 재검토 S-10, ADR 0004). README에 공개하는 값이라 비밀값 아님
   demo:
     login-ids: demobuyer, demoseller         # @LoginId 규칙(영문 소문자·숫자 4~20자)을 지켜야 로그인 가능
     max-products: 20                         # 데모 판매자 상품 개수 상한
-    # 삭제·판매 중지할 수 없는 기본 상품을 어떻게 구분할지는 8-4에서 정함
+    protected-product-ids: 1, 2, 3           # 삭제·판매 중지할 수 없는 기본 상품 (앱이 이 ID로 만든다)
+    seed:
+      on-startup: true                       # 켤 때 처음 상태를 맞춤 (자동 테스트는 false)
+      seller-login-id: demoseller
+      password: demo1234!                    # README에 공개하는 데모 비밀번호
+    reset:
+      enabled: ${DEMO_RESET_ENABLED:false}   # 매일 04:00 초기화. 배포 서버만 true
+      cron: "0 0 4 * * *"
 
   toss:
     base-url: https://api.tosspayments.com
@@ -1158,8 +1166,9 @@ ERD의 공통 규칙(`docs/erd.md` 0장)을 따르고, 거기 없는 이름은 �
 - 위치: `src/main/resources/db/migration`
 - 이름: `V번호__동작_대상.sql` (예: `V1__create_member_tables.sql`, `V7__add_index_settlement_item.sql`)
 - 파일 하나에는 한 가지 목적의 변경만 넣습니다.
-- 데모 계정 데이터(FR-AUTH-07)는 마이그레이션 파일에 넣지 않고 `db/seed/`에 따로 둡니다. 초기화용 SQL도 같은 곳에 둡니다.
+- 데모 계정 데이터(FR-AUTH-07)는 마이그레이션 파일에 넣지 않습니다. 앱이 켜질 때 만들고 매일 되돌립니다 (`com.ttak.demo`, ADR 0004).
   이유: 마이그레이션은 모든 환경에 한 번만 적용되는 스키마 변경이고, 데모 데이터는 다시 넣거나 지울 수 있어야 합니다.
+  계좌 암호문은 서버마다 키가 달라 SQL 파일로 만들 수 없습니다.
 - **기준 데이터는 마이그레이션에 넣습니다.** 서비스가 돌아가는 데 꼭 필요하고, 모든 환경(로컬, 테스트, 배포)에 똑같이 있어야 하는 데이터입니다.
 
 | 기준 데이터 | 마이그레이션 | 없으면 |
@@ -1302,3 +1311,4 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 4.6 | 2026-12-15 | 11장: 가짜 은행 `FakeBankClient`도 `reset()`. 17장: 지급 Job의 점검 단계 (#12 12-4) |
 | 4.7 | 2026-12-15 | 17장 중복 방지: 유니크 위반 뒤 다시 읽기는 잠금 읽기 (#12 12-6) |
 | 4.8 | 2026-12-15 | 16장: `docker compose`로 실행할 때 `.env`가 들어가는 경로 (#12 12-7) |
+| 4.9 | 2026-12-17 | 16장 환경변수 `DEMO_RESET_ENABLED`, 18장 데모 데이터는 앱이 만듦 (ADR 0004, #13) |

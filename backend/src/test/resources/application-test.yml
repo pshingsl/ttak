@@ -49,3 +49,11 @@ ttak:
   # 테스트가 올린 이미지는 build 폴더에 둔다 (gradlew clean으로 같이 지워지고, Git에 올라가지 않음)
   image:
     storage-dir: build/test-images
+
+
+  # 켤 때 데모 데이터를 만들지 않는다. 만들면 상품 ID 1·2·3과 demoseller 회원이 생겨,
+  # 그 아이디·ID로 데이터를 넣는 기존 테스트(ProductServiceTest 등)와 부딪힌다.
+  # 데모 데이터 자체는 DemoDataServiceTest가 다른 아이디·상품 ID로 직접 만들어 확인한다
+  demo:
+    seed:
+      on-startup: false
