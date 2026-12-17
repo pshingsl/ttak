@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  데모 데이터 만들기·초기화 (FR-AUTH-07, ERD 0장, #13).
+  모든 UPDATE·DELETE에 데모 회원·판매자·결제 ID 조건이 붙는다. 조건 없는 삭제를 쓰지 않는다 (ERD 0장).
+  ID 목록이 비어 있으면 부르지 않는다 (DemoDataWriter가 먼저 확인. IN ()는 SQL 오류)
+-->
+<mapper namespace="com.ttak.demo.mapper.DemoDataMapper">
+
+    <!-- ============================ 회원 ============================ -->
+
+    <resultMap id="demoMemberMap" type="com.ttak.demo.dto.DemoMemberRow">
+        <constructor>
+            <arg column="member_id"     javaType="_long"/>
+            <arg column="password_hash" javaType="string"/>
+            <arg column="nickname"      javaType="string"/>
+            <arg column="status"        javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findMember" resultMap="demoMemberMap">
+        SELECT member_id, password_hash, nickname, status
+        FROM member
+        WHERE login_id = #{loginId}
+    </select>
+
+    <insert id="insertMember">
+        INSERT INTO member (login_id, password_hash, nickname, status, created_at, updated_at)
+        VALUES (#{loginId}, #{passwordHash}, #{nickname}, 'ACTIVE', #{now}, #{now})
+    </insert>
+
+    <update id="restoreMember">
+        UPDATE member
+        SET password_hash = #{passwordHash}, nickname = #{nickname}, status = 'ACTIVE', withdrawn_at = NULL,
+        updated_at = #{now}
+        WHERE member_id = #{memberId}
+    </update>
+
+    <select id="findMemberIds" resultType="long">
+        SELECT member_id
+        FROM member
+        WHERE login_id IN
+        <foreach collection="loginIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- ============================ 판매자·계좌 ============================ -->
+
+    <select id="findSellerIdByMemberId" resultType="long">
+        SELECT seller_id FROM seller WHERE member_id = #{memberId}
+    </select>
+
+    <select id="findSellerIds" resultType="long">
+        SELECT seller_id
+        FROM seller
+        WHERE member_id IN
+        <foreach collection="memberIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 승인한 관리자는 없다(reviewed_by NULL). 시드가 만든 판매자라서 -->
+    <insert id="insertSeller">
+        INSERT INTO seller (member_id, business_number, business_name, status, approved_at, created_at, updated_at)
+        VALUES (#{memberId}, #{businessNumber}, #{businessName}, 'APPROVED', #{now}, #{now}, #{now})
+    </insert>
+
+    <update id="restoreSeller">
+        UPDATE seller
+        SET business_name = #{businessName}, status = 'APPROVED', payout_hold = FALSE, payout_hold_reason = NULL,
+        reject_reason = NULL, approved_at = COALESCE(approved_at, #{now}), updated_at = #{now}
+        WHERE seller_id = #{sellerId}
+    </update>
+
+    <resultMap id="demoAccountMap" type="com.ttak.demo.dto.DemoAccountRow">
+        <constructor>
+            <arg column="bank_code"             javaType="string"/>
+            <arg column="account_number_masked" javaType="string"/>
+            <arg column="account_holder"        javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="findActiveAccount" resultMap="demoAccountMap">
+        SELECT bank_code, account_number_masked, account_holder
+        FROM seller_account
+        WHERE seller_id = #{sellerId}
+        AND active_flag = 1
+    </select>
+
+    <update id="deactivateAccounts">
+        UPDATE seller_account SET active_flag = NULL WHERE seller_id = #{sellerId} AND active_flag = 1
+    </update>
+
+    <insert id="insertAccount">
+        INSERT INTO seller_account (seller_id, bank_code, account_number_enc, account_number_masked, account_holder,
+        active_flag, created_at)
+        VALUES (#{sellerId}, #{bankCode}, #{accountNumberEnc}, #{accountNumberMasked}, #{accountHolder}, 1, #{now})
+    </insert>
+
+    <!-- ============================ 기본 상품·이미지 ============================ -->
+
+    <select id="findProductSellerId" resultType="long">
+        SELECT seller_id FROM product WHERE product_id = #{productId}
+    </select>
+
+    <insert id="insertProduct">
+        INSERT INTO product (product_id, seller_id, category_id, name, price, shipping_fee, status, created_at, updated_at)
+        VALUES (#{productId}, #{sellerId}, #{categoryId}, #{name}, #{price}, #{shippingFee}, 'ON_SALE', #{now}, #{now})
+    </insert>
+
+    <update id="restoreProduct">
+        UPDATE product
+        SET category_id = #{categoryId}, name = #{name}, price = #{price}, shipping_fee = #{shippingFee},
+        status = 'ON_SALE', deleted_at = NULL, updated_at = #{now}
+        WHERE product_id = #{productId}
+        AND seller_id = #{sellerId}
+    </update>
+
+    <select id="findImageSellerId" resultType="long">
+        SELECT seller_id FROM product_image WHERE storage_key = #{storageKey}
+    </select>
+
+    <!-- 앱이 만든 PNG라 형식이 정해져 있다 (업로드 검증을 거치지 않음) -->
+    <insert id="insertImage">
+        INSERT INTO product_image (seller_id, storage_key, content_type, size_bytes, created_at)
+        VALUES (#{sellerId}, #{storageKey}, 'image/png', #{sizeBytes}, #{now})
+    </insert>
+
+    <update id="detachOtherImages">
+        UPDATE product_image
+        SET product_id = NULL, sort_order = NULL, is_main = FALSE
+        WHERE product_id = #{productId}
+        AND storage_key &lt;&gt; #{storageKey}
+    </update>
+
+    <update id="linkImage">
+        UPDATE product_image
+        SET product_id = #{productId}, sort_order = 0, is_main = TRUE
+        WHERE storage_key = #{storageKey}
+        AND seller_id = #{sellerId}
+    </update>
+
+    <!-- ============================ 초기화: 대상 찾기 ============================ -->
+
+    <select id="findPaymentIds" resultType="long">
+        SELECT p.payment_id
+        FROM payment p
+        WHERE p.member_id IN
+        <foreach collection="memberIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <if test="sellerIds.size() > 0">
+            OR EXISTS (SELECT 1 FROM seller_order so
+            WHERE so.payment_id = p.payment_id
+            AND so.seller_id IN
+            <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>)
+        </if>
+        ORDER BY p.payment_id
+    </select>
+
+    <!-- 판매 항목(주문 상품)과 배송비 항목(판매자별 주문) 둘 다 본다 (ck_settlement_item_link) -->
+    <select id="countOtherSellerSettlementItems" resultType="long">
+        SELECT COUNT(*)
+        FROM settlement_item si
+        WHERE (si.order_item_id IN (SELECT oi.order_item_id
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id IN
+        <foreach collection="paymentIds" item="id" open="(" separator="," close=")">#{id}</foreach>)
+        OR si.seller_order_id IN (SELECT so.seller_order_id
+        FROM seller_order so
+        WHERE so.payment_id IN
+        <foreach collection="paymentIds" item="id" open="(" separator="," close=")">#{id}</foreach>))
+        <if test="sellerIds.size() > 0">
+            AND si.seller_id NOT IN
+            <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        </if>
+    </select>
+
+    <select id="findImageKeysToDelete" resultType="string">
+        SELECT storage_key
+        FROM product_image
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        AND storage_key NOT IN
+        <foreach collection="keepStorageKeys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </select>
+
+    <!-- ============================ 초기화: 지우기 ============================ -->
+
+    <delete id="deleteSettlementItems">
+        DELETE FROM settlement_item
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deletePayoutAttempts">
+        DELETE pa FROM payout_attempt pa
+        JOIN payout p ON p.payout_id = pa.payout_id
+        WHERE p.seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deletePayouts">
+        DELETE FROM payout
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deleteSettlements">
+        DELETE FROM settlement
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deleteOrderItems">
+        DELETE oi FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id IN
+        <foreach collection="paymentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deleteSellerOrders">
+        DELETE FROM seller_order
+        WHERE payment_id IN
+        <foreach collection="paymentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deletePayments">
+        DELETE FROM payment
+        WHERE payment_id IN
+        <foreach collection="paymentIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+    <delete id="deleteCartItems">
+        DELETE FROM cart_item
+        WHERE member_id IN
+        <foreach collection="memberIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <if test="sellerIds.size() > 0">
+            OR product_id IN (SELECT pr.product_id FROM product pr
+            WHERE pr.seller_id IN
+            <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>)
+        </if>
+    </delete>
+
+    <update id="detachImages">
+        UPDATE product_image
+        SET product_id = NULL, sort_order = NULL, is_main = FALSE
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        AND storage_key IN
+        <foreach collection="storageKeys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </update>
+
+    <delete id="deleteImages">
+        DELETE FROM product_image
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        AND storage_key NOT IN
+        <foreach collection="keepStorageKeys" item="key" open="(" separator="," close=")">#{key}</foreach>
+    </delete>
+
+    <delete id="deleteProducts">
+        DELETE FROM product
+        WHERE seller_id IN
+        <foreach collection="sellerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        AND product_id NOT IN
+        <foreach collection="keepProductIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
+
+</mapper>

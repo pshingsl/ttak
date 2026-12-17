@@ -4,21 +4,21 @@
 
 구매 확정된 주문을 판매자별로 모아 수수료를 계산하고, 1차·2차 확정을 거쳐 지급하고, PG 거래 내역과 대사하는 백엔드 중심 프로젝트입니다.
 
-> 개발 중입니다. 데모 주소와 데모 계정은 첫 배포 후에 적습니다.
+> 개발 중입니다. 데모 주소는 첫 배포 후에 적습니다.
 
-## 문서
+## 데모 계정
 
-| 문서 | 내용 |
-|---|---|
-| [정책](docs/policies.md) | 정산 규칙 (POL-xx) |
-| [요구사항](docs/requirements.md) | 기능·비기능 요구사항 (FR-xxx, NFR-xxx) |
-| [ERD](docs/erd.md) | 테이블 설계 |
-| [API 명세](docs/api.md) | 엔드포인트, 요청·응답, 에러 코드 |
-| [상태 전이표](docs/state-machines.md) | 상태가 바뀌는 규칙 |
-| [기술 스택](docs/tech-stack.md) | 버전과 선택 이유 |
-| [개발 규칙](docs/conventions.md) | 코드·Git·로그·보안 규칙 |
-| [설계 결정](docs/decisions/) | ADR |
-| [설계 재검토](docs/reviews/) | 약점·대안·보안 검토 기록 |
+로컬(`docker compose up`)과 배포 서버에서 앱이 켜질 때 자동으로 만들어집니다 (FR-AUTH-07).
+
+| 역할 | 아이디 | 비밀번호 |
+|---|---|---|
+| 구매자 | `demobuyer` | `demo1234!` |
+| 판매자 (승인 완료, 정산 계좌 등록됨) | `demoseller` | `demo1234!` |
+
+- 공개용으로 만든 가짜 계정입니다. 사업자번호·계좌번호도 형식만 맞춘 가짜 값입니다.
+- 배포 서버는 **매일 04:00에 데모 데이터를 처음 상태로 되돌립니다.** 데모 계정으로 만든 주문·상품은 다음 날 사라집니다.
+- 데모 판매자는 상품을 20개까지만 등록할 수 있고, 기본 상품 3개는 삭제·판매 중지할 수 없습니다.
+- 관리자 계정은 공개하지 않습니다.
 
 ## 로컬에서 전체 실행 (Docker Compose)
 
@@ -41,5 +41,6 @@ docker compose up --build
 | `localhost:3307` | MySQL (내 PC MySQL 3306과 겹치지 않게). 계정은 `.env`의 앱 전용 계정 |
 
 - IntelliJ에서 정산 서버나 모의 은행을 켜 둔 상태면 포트(8080, 8090)가 겹칩니다. 먼저 끕니다.
-- MySQL 계정은 데이터가 비어 있을 때 한 번만 만듭니다. `.env`의 DB 계정·비밀번호를 바꿨다면 `docker compose down -v`(데이터 삭제) 후 다시 올립니다.
+- **MySQL 계정은 데이터가 비어 있을 때 한 번만 만듭니다.** `backend/.env`·`mock-bank/.env`의 DB 계정·비밀번호를 바꾼 뒤 그냥 다시 올리면 계정은 옛 비밀번호로 남아 `Access denied`가 납니다.
+  이때는 `docker compose down -v`(Compose의 MySQL 데이터 삭제, 내 PC MySQL은 그대로) 후 다시 올립니다. 초기화가 됐는지는 `docker compose logs mysql | Select-String "\[ttak\]"`에 두 줄이 보이는지로 확인합니다.
 - 끄기: `docker compose down` (데이터 유지), 데이터까지 지우기: `docker compose down -v`
