@@ -192,16 +192,23 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 |---|---|---|
 | Node.js | **22.15.0** | 지금 쓰는 버전. Vite 8의 조건(22.12 이상)을 만족. 2027년 4월까지 지원 |
 | npm | **10.9.2** | 지금 쓰는 버전 |
-| Vite | 8.x | 프로젝트 생성 시 버전 고정 |
-| React | 19.x | Ticksy와 같음 |
-| TypeScript | Vite 템플릿 기본값(5.x) | Ticksy의 4.9에서 올라감. `strict` 모드 사용 |
-| React Router | 7.x | Ticksy와 같음 |
-| **MUI** | 9.x | Ticksy와 같음. 관리자 표는 무료인 MUI X Data Grid(정렬, 필터, 페이지 나누기)를 쓴다 |
-| **Zustand** | 5.x | Ticksy와 같음. 로그인 정보처럼 화면에만 있는 상태 |
-| axios | 1.x | Ticksy와 같음. API 호출은 `src/api/`에 모은다 |
-| dayjs | 1.x | Ticksy와 같음. 날짜 표시 |
-| Toss Payments SDK | 결제창 | Ticksy와 같음 |
-| Vitest | 테스트 (핵심 화면만) | Vite와 함께 쓰는 테스트 도구 |
+| Vite | **8.4.4** | `create-vite@9.4.1`의 `react-ts` 템플릿으로 생성 (F-0) |
+| React, React DOM | **19.3.1** | Ticksy와 같음 |
+| TypeScript | **6.0.3** | 템플릿 기본값은 7.0(Go로 새로 짠 컴파일러, 2026-07 첫 주버전)이지만, IntelliJ 지원이 안정적인 기존 컴파일러의 마지막 주버전으로 (F-0 결정). `strict` 모드 사용 |
+| React Router | **7.18.8** | Ticksy와 같은 7.x의 마지막 (최신은 8.x. 새로 배우는 시간을 줄이려고 7 유지) |
+| **MUI** (`@mui/material`, `@mui/icons-material`) | **9.6.0** | Ticksy와 같음. `@emotion/react` 11.14.0, `@emotion/styled` 11.14.1. **9부터 `Stack` 등의 시스템 속성(`alignItems=` 등)이 빠져 `sx`로 씀**. 관리자 표는 무료인 MUI X Data Grid(정렬, 필터, 페이지 나누기)를 쓴다 (V-09) |
+| **Zustand** | **5.1.0** | Ticksy와 같음. 로그인 정보처럼 화면에만 있는 상태 |
+| axios | **1.22.0** | Ticksy와 같음. API 호출은 `src/api/`에 모은다 |
+| dayjs | **1.11.23** | Ticksy와 같음. 날짜 표시 |
+| Toss Payments SDK | 결제창 (F-1에서 버전 고정) | Ticksy와 같음 |
+| Vitest | **5.1.2** | 테스트 (핵심 로직·화면만). F-0은 DOM 없이(`environment: node`) |
+| oxlint | **1.97.0** | 템플릿 기본 린터 (ESLint 대신). 설정은 `frontend/.oxlintrc.json` |
+| oxlint-tsgolint | **7.0.2009** | oxlint의 타입 정보 검사(`--type-aware`). 라이브러리에서 새어 들어온 `any`, 근거 없는 `as`를 잡는다 (F-0 결정). oxlint 1.97.0이 요구하는 7.0.2008 이상. 윈도우·리눅스 실행 파일 포함. 개발 도구라 빌드 결과물에는 들어가지 않음 |
+| **zod** | **4.6.7** | 서버 응답을 실행 중에도 검사 (F-0 결정). 모양은 스키마 한 곳에 쓰고 타입은 `z.infer`로 꺼낸다. 의존 패키지 없음 |
+| @types/node | **22.20.8** | 템플릿은 26.x지만, 실제로 쓰는 Node 22에 맞춤 |
+
+- 버전은 `package.json`에 `^` 없이 정확히 적고(`npm install --save-exact`), `package-lock.json`을 커밋한다. CI는 `npm ci`로 그대로 설치한다.
+- 각 버전이 npm에 있는지, 서로의 요구 버전(peerDependencies)이 맞는지 `npm view`로 확인하고, 작업 공간에서 설치·타입 검사·린트·테스트·빌드를 실제로 돌려 확인했다 (V-15).
 
 **넣지 않은 것**
 
@@ -272,6 +279,7 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 | V-12 | 카카오 리다이렉트 주소가 로컬과 DuckDNS 주소 모두에서 동작하는지 | 배포 | ⬜ 미확인 |
 | V-13 | Toss 테스트 키로 실제 결제 → 우리 승인 API | #9 9-8 | ✅ 2026-12-10. 결제창(SDK v2, API 개별 연동 키) → `POST /api/payments/confirm` → `APPROVED`. 같은 승인 두 번 → 같은 결과, 산 상품만 장바구니에서 제거, 내 주문 목록에 `APPROVED`, **100원 결제 승인됨**(상품 최소 가격 S-08 유지). 주문명 100자·orderId 규칙·조회 404 `NOT_FOUND_PAYMENT`는 Toss 문서로 확인 |
 | V-14 | `docker compose up --build`로 MySQL·정산 서버·모의 은행이 뜨고, 정산 서버가 모의 은행에 송금하는지 (윈도우 Docker Desktop) | #12 12-7 | ✅ 2026-12-15 (윈도우 Docker Desktop). 세 컨테이너 기동, MySQL 초기화 스크립트로 앱별 계정 생성, 정산 서버 V1~V12·모의 은행 V1 적용, health UP, 모의 은행 송금 SUCCEEDED·조회 확인. `.env` 비밀번호를 바꾼 뒤 `down -v` 없이 올리면 `Access denied` (README에 안내) |
+| V-15 | 프론트 조합(Vite 8.4.4 + TypeScript 6.0.3 + React 19.3.1 + MUI 9.6.0 + React Router 7.18.8 + Vitest 5.1.2)으로 설치·타입 검사·린트·테스트·빌드 | F-0 | ✅ 2026-12-18 (작업 공간 Node 22). `npm ci`, `tsc -b`, `oxlint --type-aware`, `vitest run`(16개), `vite build` 통과. 가짜 백엔드 + Chrome으로 로그인·재발급·복원 15가지 흐름 확인. 번들 614kB(gzip 198kB)라 500kB 경고 → 화면이 늘면 화면별 나눠 불러오기 검토 |
 
 V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스트 하나를 돌리면** 한 번에 확인된다. 프로젝트 뼈대를 만들 때 첫 작업으로 한다.
 ---
@@ -288,4 +296,5 @@ V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스
 | 0.6 | 2026-12-01 | V-06 로컬 통과와 첫 실행 실패 원인 기록 |
 | 0.7 | 2026-12-01 | V-06 GitHub Actions 통과 기록 (뼈대 검증 완료) |
 | 0.8 | 2026-12-04 | 요청 수 제한 라이브러리 결정: Bucket4j 8.23.0 + Caffeine (2.4). 앱 1개 전제와 늘릴 때 바꿀 것 명시 (#6 시작 전 결정) |
-| 2.5 | 2026-12-07 | 11장: 통합 테스트는 `@IntegrationTest`로, 지역 변수에 `var` 쓰지 않음 (#6 6-2 검토) |
+| 0.9 | 2026-12-18 | 3장 프론트 버전 고정: TypeScript 6.0.3(템플릿 기본 7.0 대신), React Router 7.18.8, oxlint, @types/node 22. V-15 통과 (F-0) |
+| 1.0 | 2026-12-18 | 3장: `any` 금지를 위해 oxlint-tsgolint 7.0.2009(타입 정보 검사), 서버 응답 실행 중 검사를 위해 zod 4.6.7 추가 (F-0 결정) |
