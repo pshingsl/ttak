@@ -1,5 +1,3 @@
-authStore.ts
-
 import { create } from 'zustand'
 import type { AdminSummary, Me, MemberSummary } from '../api/authSchemas'
 
