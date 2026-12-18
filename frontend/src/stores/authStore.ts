@@ -11,26 +11,27 @@ import type { AdminSummary, Me, MemberSummary } from '../api/authSchemas'
  *    관리자 Refresh Token(HttpOnly 쿠키, 짧은 수명)은 F-3 직전에 백엔드에 추가한다 (F-0 결정 C)
  *
  * 한 탭에는 회원 또는 관리자 중 하나만 로그인돼 있다.
+ * 회원·관리자·내 정보의 모양은 api/authSchemas.ts의 zod 스키마에서 꺼낸 타입이다.
  */
 
-// export interface MemberSummary {
-//   memberId: number
-//   nickname: string
-// }
+export interface MemberSummary {
+  memberId: number
+  nickname: string
+}
 
-// export interface AdminSummary {
-//   adminId: number
-//   name: string
-// }
+export interface AdminSummary {
+  adminId: number
+  name: string
+}
 
-// /** GET /api/me (api.md 4.2-1). 판매자 메뉴를 보여줄지는 isSeller로만 정한다 */
-// export interface Me {
-//   memberId: number
-//   loginId: string | null
-//   nickname: string
-//   isSeller: boolean
-//   sellerStatus: string | null
-// }
+/** GET /api/me (api.md 4.2-1). 판매자 메뉴를 보여줄지는 isSeller로만 정한다 */
+export interface Me {
+  memberId: number
+  loginId: string | null
+  nickname: string
+  isSeller: boolean
+  sellerStatus: string | null
+}
 
 export interface MemberSession {
   kind: 'MEMBER'
