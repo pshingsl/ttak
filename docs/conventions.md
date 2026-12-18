@@ -601,7 +601,7 @@ PR 제목은 커밋 메시지 형식과 같게 씁니다. Squash merge를 하면
 |---|---|---|
 | 1. 컴파일러 | 타입을 빼먹어 생기는 `any` (암묵적 any) | `tsconfig` `strict` |
 | 2. 린트 | 직접 쓴 `any`, `@ts-ignore`·`@ts-expect-error`로 오류 숨기기, `!`(null 아님 단정) | oxlint `no-explicit-any`, `ban-ts-comment`, `no-non-null-assertion` |
-| 3. 타입 정보 린트 | 라이브러리가 돌려준 `any`를 쓰기(`axios` 응답 본문, `JSON.parse`), 근거 없는 `as` 단언, 기다리지 않은 Promise | `oxlint --type-aware` (oxlint-tsgolint) `no-unsafe-*`, `no-unsafe-type-assertion`, `no-floating-promises` |
+| 3. 타입 정보 린트 | 라이브러리가 돌려준 `any`를 쓰기(`axios` 응답 본문, `JSON.parse`), 근거 없는 `as` 단언, 기다리지 않은 Promise | `oxlint --type-aware` (oxlint-tsgolint) `no-unsafe-*`, `no-unsafe-type-assertion`, `no-floating-promises`, `no-misused-promises` |
 
 - 밖에서 들어온 값(서버 응답, `catch`의 오류, `JSON.parse`, URL 값)은 `unknown`으로 받고 **zod 스키마나 `instanceof`·타입 가드로 좁혀서** 씁니다.
 - **서버 응답은 zod로 실행 중에도 검사합니다.** `src/api/`의 기능별 파일에 응답 스키마를 쓰고, 타입은 `z.infer<typeof 스키마>`로 꺼냅니다(같은 모양을 두 번 쓰지 않음). 모양이 api.md와 다르면 `INVALID_RESPONSE` 오류가 나고, 콘솔에는 **틀린 칸 이름만** 남습니다(값은 남기지 않음).

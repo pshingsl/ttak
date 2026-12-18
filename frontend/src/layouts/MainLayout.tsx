@@ -38,10 +38,14 @@ export default function MainLayout() {
               <Typography variant="body2" color="text.secondary">
                 {member.member.nickname}님
               </Typography>
-              <Button onClick={handleLogout}>로그아웃</Button>
+                            {/* async 함수는 void로 감싸서 넘긴다 (no-misused-promises) */}
+              <Button onClick={() => void handleLogout()}>로그아웃</Button>
             </>
           ) : (
-            <Button onClick={() => void handleLogout()}>로그아웃</Button>
+            // 로그인하지 않았으면 로그인 화면으로 가는 버튼
+            <Button component={RouterLink} to="/login" variant="contained" disableElevation>
+              로그인
+            </Button>
           )}
         </Toolbar>
       </AppBar>
