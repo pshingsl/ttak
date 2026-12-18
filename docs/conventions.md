@@ -587,7 +587,29 @@ PR 제목은 커밋 메시지 형식과 같게 씁니다. Squash merge를 하면
 - 금액은 서버에서 받은 숫자를 그대로 쓰고, 화면에서만 `toLocaleString('ko-KR')`로 표시합니다. 프론트에서 금액을 계산하지 않습니다.
 - **결제 승인처럼 한 번만 호출해야 하는 요청은 서버에서 멱등하게 처리하고, 프론트에서도 중복 호출을 막습니다.**
   (Ticksy에서 React StrictMode 때문에 `useEffect`가 두 번 실행되어 결제 승인이 두 번 호출된 경험)
+- **Access Token은 메모리(Zustand)에만 둡니다.** `localStorage`·`sessionStorage`에 두지 않습니다. 사이트에 스크립트가 심겨도(XSS) 저장소에서 토큰을 빼 갈 수 없게 하기 위해서입니다.
+  - 회원: 새로고침하면 앱이 켜질 때 `/api/auth/refresh`(HttpOnly 쿠키)로 되살립니다.
+  - 관리자: Refresh Token이 없어(6-1) 새로고침하면 다시 로그인합니다 (F-0 결정 A). **F-3 직전에 관리자용 Refresh Token(HttpOnly 쿠키, 회원보다 짧은 수명)을 백엔드에 추가합니다** (F-0 결정 C).
+- 로그인 화면으로 보낼 때 지금 주소를 `returnTo`로 넘기고, 로그인 뒤에는 **우리 사이트 경로(`/`로 시작, `//`로 시작하지 않음)만** 받아 돌아갑니다 (열린 리다이렉트 방지, `safeReturnTo`).
+- 화면 보호막(`RequireMember`, `RequireSeller`, `RequireAdmin`)은 로그인 화면으로 보내는 일만 합니다. 권한 검사는 서버가 합니다.
+- 폴더: `api/`(API 호출), `auth/`(로그인·복원), `stores/`(Zustand), `routes/`(주소·보호막), `layouts/`, `pages/`, `utils/`. 화면이 많아지면 `pages/` 아래를 구매자·판매자·관리자로 나눕니다.
+- MUI 9부터 `Stack`·`Box`의 시스템 속성(`alignItems=` 등)이 없습니다. 스타일은 `sx`로 줍니다.
 
+**`any`를 쓰지 않습니다** (F-0 결정). 세 겹으로 막고, 모두 CI(`npm run lint`, `npm run typecheck`)에서 실패합니다.
+
+| 겹 | 막는 것 | 도구 |
+|---|---|---|
+| 1. 컴파일러 | 타입을 빼먹어 생기는 `any` (암묵적 any) | `tsconfig` `strict` |
+| 2. 린트 | 직접 쓴 `any`, `@ts-ignore`·`@ts-expect-error`로 오류 숨기기, `!`(null 아님 단정) | oxlint `no-explicit-any`, `ban-ts-comment`, `no-non-null-assertion` |
+| 3. 타입 정보 린트 | 라이브러리가 돌려준 `any`를 쓰기(`axios` 응답 본문, `JSON.parse`), 근거 없는 `as` 단언, 기다리지 않은 Promise | `oxlint --type-aware` (oxlint-tsgolint) `no-unsafe-*`, `no-unsafe-type-assertion`, `no-floating-promises` |
+
+- 밖에서 들어온 값(서버 응답, `catch`의 오류, `JSON.parse`, URL 값)은 `unknown`으로 받고 **zod 스키마나 `instanceof`·타입 가드로 좁혀서** 씁니다.
+- **서버 응답은 zod로 실행 중에도 검사합니다.** `src/api/`의 기능별 파일에 응답 스키마를 쓰고, 타입은 `z.infer<typeof 스키마>`로 꺼냅니다(같은 모양을 두 번 쓰지 않음). 모양이 api.md와 다르면 `INVALID_RESPONSE` 오류가 나고, 콘솔에는 **틀린 칸 이름만** 남습니다(값은 남기지 않음).
+- `http.get`·`post` 등은 `<unknown>`으로 받아 스키마로 검사합니다. 컴포넌트는 `src/api/`의 함수만 부릅니다.
+- `as`는 근거 없이 쓰지 않습니다. `as const`는 됩니다.
+- 기다리지 않을 Promise(이동, 이벤트 처리)는 `void`를 붙여 "일부러 기다리지 않음"을 표시합니다 (`onClick={() => void handleLogout()}`).
+- 꼭 써야 하는 경우가 생기면 규칙을 끄지 말고 먼저 이유를 문서에 적고 상의합니다.
+- 패키지는 `npm install --save-exact`로 정확한 버전을 적고 `package-lock.json`을 커밋합니다. CI는 `npm ci`로 설치합니다 (tech-stack.md 3장).
 ---
 
 ## 15. 의존성과 DB 변경
@@ -1312,3 +1334,5 @@ POL-37, NFR-SEC-05를 코드로 옮길 때의 규칙입니다. (설계 재검토
 | 4.7 | 2026-12-15 | 17장 중복 방지: 유니크 위반 뒤 다시 읽기는 잠금 읽기 (#12 12-6) |
 | 4.8 | 2026-12-15 | 16장: `docker compose`로 실행할 때 `.env`가 들어가는 경로 (#12 12-7) |
 | 4.9 | 2026-12-17 | 16장 환경변수 `DEMO_RESET_ENABLED`, 18장 데모 데이터는 앱이 만듦 (ADR 0004, #13) |
+| 5.0 | 2026-12-18 | 14장: 토큰은 메모리에만, 관리자 새로고침 결정(A, F-3 직전 C), returnTo 제한, 보호막 역할, 폴더, MUI 9 `sx`, 정확한 버전 (F-0) |
+| 5.1 | 2026-12-18 | 14장 `any` 금지 세 겹(strict, oxlint, 타입 정보 린트), 서버 응답 zod 검사 (F-0 결정) |

@@ -1,0 +1,49 @@
+import { createBrowserRouter } from 'react-router'
+import AdminLayout from '../layouts/AdminLayout'
+import MainLayout from '../layouts/MainLayout'
+import AdminHomePage from '../pages/admin/AdminHomePage'
+import AdminLoginPage from '../pages/admin/AdminLoginPage'
+import HomePage from '../pages/HomePage'
+import LoginPage from '../pages/LoginPage'
+import NotFoundPage from '../pages/NotFoundPage'
+import SellerHomePage from '../pages/SellerHomePage'
+import { RequireAdmin, RequireMember, RequireSeller } from './guards'
+
+/**
+ * 화면 주소 (requirements.md 화면 목록 UI-B, UI-S, UI-A).
+ *  - /           구매자 (로그인 없이 볼 수 있는 화면 포함)
+ *  - /seller/*   판매자 센터: 회원 + 승인된 판매자
+ *  - /admin/*    관리자: 관리자 토큰
+ * 각 화면은 F-1(구매자), F-2(판매자), F-3(관리자)에서 이 표에 추가한다
+ */
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <MainLayout />,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'login', element: <LoginPage /> },
+      {
+        path: 'seller',
+        element: (
+          <RequireMember>
+            <RequireSeller>
+              <SellerHomePage />
+            </RequireSeller>
+          </RequireMember>
+        ),
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  { path: '/admin/login', element: <AdminLoginPage /> },
+  {
+    path: '/admin',
+    element: (
+      <RequireAdmin>
+        <AdminLayout />
+      </RequireAdmin>
+    ),
+    children: [{ index: true, element: <AdminHomePage /> }],
+  },
+])

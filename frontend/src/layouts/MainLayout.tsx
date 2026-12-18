@@ -1,0 +1,53 @@
+import { AppBar, Box, Button, Container, Toolbar, Typography } from '@mui/material'
+import { Link as RouterLink, Outlet, useNavigate } from 'react-router'
+import { logout } from '../auth/session'
+import { useAuthStore } from '../stores/authStore'
+
+/**
+ * 구매자·판매자 화면의 틀 (UI-B, UI-S). 위쪽 막대 + 가운데 내용.
+ * 메뉴는 화면을 만들 때마다 추가한다 (F-1 상품·장바구니·주문, F-2 판매자 센터)
+ */
+export default function MainLayout() {
+  const session = useAuthStore((state) => state.session)
+  const navigate = useNavigate()
+  const member = session?.kind === 'MEMBER' ? session : null
+
+  async function handleLogout() {
+    await logout().catch(() => undefined)
+    void navigate('/')
+  }
+
+  return (
+    <Box sx={{ minHeight: '100vh', bgcolor: 'grey.50' }}>
+      <AppBar position="static" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+        <Toolbar sx={{ gap: 1 }}>
+          <Typography component={RouterLink} to="/" variant="h6" sx={{ color: 'primary.main', textDecoration: 'none', mr: 2 }}>
+            딱
+          </Typography>
+          <Button component={RouterLink} to="/">
+            상품
+          </Button>
+          {member?.me?.isSeller && (
+            <Button component={RouterLink} to="/seller">
+              판매자 센터
+            </Button>
+          )}
+          <Box sx={{ flexGrow: 1 }} />
+          {member ? (
+            <>
+              <Typography variant="body2" color="text.secondary">
+                {member.member.nickname}님
+              </Typography>
+              <Button onClick={handleLogout}>로그아웃</Button>
+            </>
+          ) : (
+            <Button onClick={() => void handleLogout()}>로그아웃</Button>
+          )}
+        </Toolbar>
+      </AppBar>
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        <Outlet />
+      </Container>
+    </Box>
+  )
+}

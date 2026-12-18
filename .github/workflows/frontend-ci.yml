@@ -1,0 +1,47 @@
+# 프론트 검사 자동 실행 (F-0)
+# backend-ci와 같은 방식: PR을 dev 또는 main으로 올릴 때마다. paths 필터를 두지 않는 이유도 backend-ci와 같다
+# (필수 검사로 걸었을 때 paths로 건너뛰면 "대기 중"으로 남아 머지가 막힘)
+name: frontend-ci
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v6
+
+      # 버전은 frontend/.nvmrc (tech-stack.md 3장: Node 22.15.0)
+      - name: Node 설치 (npm 캐시 포함)
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # package-lock.json 그대로 설치 (버전이 몰래 바뀌지 않게)
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 린트 (oxlint)
+        run: npm run lint
+
+      - name: 타입 검사 (TypeScript strict)
+        run: npm run typecheck
+
+      - name: 테스트 (Vitest)
+        run: npm test
+
+      - name: 빌드
+        run: npm run build
