@@ -14,25 +14,7 @@ import type { AdminSummary, Me, MemberSummary } from '../api/authSchemas'
  * 회원·관리자·내 정보의 모양은 api/authSchemas.ts의 zod 스키마에서 꺼낸 타입이다.
  */
 
-export interface MemberSummary {
-  memberId: number
-  nickname: string
-}
-
-export interface AdminSummary {
-  adminId: number
-  name: string
-}
-
-/** GET /api/me (api.md 4.2-1). 판매자 메뉴를 보여줄지는 isSeller로만 정한다 */
-export interface Me {
-  memberId: number
-  loginId: string | null
-  nickname: string
-  isSeller: boolean
-  sellerStatus: string | null
-}
-
+/** 회원 로그인 상태 */
 export interface MemberSession {
   kind: 'MEMBER'
   accessToken: string
@@ -41,6 +23,7 @@ export interface MemberSession {
   me: Me | null
 }
 
+/** 관리자 로그인 상태 (Refresh Token 없음) */
 export interface AdminSession {
   kind: 'ADMIN'
   accessToken: string
