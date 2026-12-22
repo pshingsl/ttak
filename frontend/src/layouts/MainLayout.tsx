@@ -28,6 +28,11 @@ export default function MainLayout() {
           <Button component={RouterLink} to="/">
             상품
           </Button>
+           {member && (
+            <Button component={RouterLink} to="/cart">
+              장바구니
+            </Button>
+          )}
           {member?.me?.isSeller && (
             <Button component={RouterLink} to="/seller">
               판매자 센터
