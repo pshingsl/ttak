@@ -7,10 +7,11 @@ import ProductImage from '../../components/ProductImage'
 import QueryError from '../../components/QueryError'
 import { useApiQuery } from '../../hooks/useApiQuery'
 import { formatShippingFee, formatWon } from '../../utils/format'
+import AddToCart from './AddToCart'
 
 /**
  * 상품 상세 (UI-B-03, FR-PRD-03). 로그인 없이 볼 수 있다.
- * 장바구니 담기 버튼은 F-1-3에서 이 화면에 붙인다.
+ * 장바구니 담기는 AddToCart.tsx (F-1-3).
  *
  * 없거나 판매 중이 아닌 상품은 서버가 404 PRODUCT_NOT_FOUND를 준다 (api.md 4.6-1).
  * 판매자 본인이 중지한 상품도 여기서는 안 보인다 (판매자는 판매자 센터의 내 상품 목록으로 봄)
@@ -86,6 +87,10 @@ function ProductInfo({ product }: { product: Product }) {
               같은 판매자의 상품을 함께 주문하면 배송비는 그중 가장 큰 금액 한 번만 냅니다.
             </Typography>
           </Box>
+          
+          <Divider />
+
+          <AddToCart productId={product.productId} />
         </Stack>
       </Box>
     </Paper>
