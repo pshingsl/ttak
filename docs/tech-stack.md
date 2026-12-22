@@ -200,8 +200,12 @@ IP를 아주 많이 쓰는 공격이면 잠긴 기록이 밀려나 잠금이 풀
 | **Zustand** | **5.1.0** | Ticksy와 같음. 로그인 정보처럼 화면에만 있는 상태 |
 | axios | **1.22.0** | Ticksy와 같음. API 호출은 `src/api/`에 모은다 |
 | dayjs | **1.11.23** | Ticksy와 같음. 날짜 표시 |
-| Toss Payments SDK | 결제창 (F-1에서 버전 고정) | Ticksy와 같음 |
-| Vitest | **5.1.2** | 테스트 (핵심 로직·화면만). F-0은 DOM 없이(`environment: node`) |
+| Toss Payments SDK | **2.11.0** (`@tosspayments/tosspayments-sdk`) | 결제창 (SDK v2, API 개별 연동 키 `test_ck`/`test_sk`, V-13과 같은 방식). 의존 패키지 없음, MIT. npm 패키지는 불러오기만 하고 결제 코드는 실행할 때 `js.tosspayments.com/v2/standard`에서 받는다 (F-1-4 결정) |
+| Vitest | **5.1.2** | 테스트 (핵심 로직·화면만). 순수 로직(`.test.ts`)은 `environment: node`, 화면(`.test.tsx`)은 파일 첫 줄 `// @vitest-environment jsdom` |
+| 카카오(다음) 우편번호 서비스 | 버전 없음 (`t1.kakaocdn.net/.../postcode.v2.js`) | 배송지 주소 검색 (2026-12-23 결정). 무료, 키 없음. npm 라이브러리 없이 스크립트 태그만 넣는다. 카카오가 버전 고정 파일을 주지 않아 실행할 때마다 최신을 받는다. 옛 주소 `daumcdn.net`은 카카오가 리소스 제공을 끝내는 중이라 쓰지 않는다 |
+| @testing-library/react | **16.3.3** | 화면 테스트 (F-1-4 결정). React 19 지원(peer `^18 \|\| ^19`), `@testing-library/dom ^10` 필요 |
+| @testing-library/dom | **10.4.2** | 위의 peer |
+| jsdom | **29.1.1** | 화면 테스트용 가짜 브라우저. **최신 30·31은 Node 22.22.2 이상**을 요구해 `.nvmrc`(22.15.0)와 맞지 않아 29를 쓴다 (29는 `^22.13.0`). Node를 올릴 때 같이 올린다 |
 | oxlint | **1.97.0** | 템플릿 기본 린터 (ESLint 대신). 설정은 `frontend/.oxlintrc.json` |
 | oxlint-tsgolint | **7.0.2009** | oxlint의 타입 정보 검사(`--type-aware`). 라이브러리에서 새어 들어온 `any`, 근거 없는 `as`를 잡는다 (F-0 결정). oxlint 1.97.0이 요구하는 7.0.2008 이상. 윈도우·리눅스 실행 파일 포함. 개발 도구라 빌드 결과물에는 들어가지 않음 |
 | **zod** | **4.6.7** | 서버 응답을 실행 중에도 검사 (F-0 결정). 모양은 스키마 한 곳에 쓰고 타입은 `z.infer`로 꺼낸다. 의존 패키지 없음 |
@@ -298,3 +302,4 @@ V-02부터 V-07까지는 **빈 프로젝트를 만들어 서버를 켜고 테스
 | 0.8 | 2026-12-04 | 요청 수 제한 라이브러리 결정: Bucket4j 8.23.0 + Caffeine (2.4). 앱 1개 전제와 늘릴 때 바꿀 것 명시 (#6 시작 전 결정) |
 | 0.9 | 2026-12-18 | 3장 프론트 버전 고정: TypeScript 6.0.3(템플릿 기본 7.0 대신), React Router 7.18.8, oxlint, @types/node 22. V-15 통과 (F-0) |
 | 1.0 | 2026-12-18 | 3장: `any` 금지를 위해 oxlint-tsgolint 7.0.2009(타입 정보 검사), 서버 응답 실행 중 검사를 위해 zod 4.6.7 추가 (F-0 결정) |
+| 1.1 | 2026-12-23 | 3장: Toss SDK 2.11.0 고정, 화면 테스트 @testing-library/react 16.3.3·dom 10.4.2·jsdom 29.1.1(Node 22.15 때문에 30·31 대신) 추가. 모든 의존 패키지가 Node 22.15.0 조건을 만족하는지 package-lock으로 확인. 카카오 우편번호 서비스(외부 스크립트) 추가 (F-1-4) |

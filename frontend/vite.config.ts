@@ -18,8 +18,9 @@ export default defineConfig({
     },
   },
   test: {
-    // F-0은 화면 없이 순수 로직만 시험한다 (토큰 재발급 순서, 금액 표시). DOM이 필요해지면 그때 jsdom을 검토
+    // 순수 로직(.test.ts)은 node에서 빠르게. 화면 테스트(.test.tsx)는 파일 첫 줄에 `// @vitest-environment jsdom`을 써서
+    // 가짜 브라우저(jsdom)에서 돌린다 (F-1-4 결정: Testing Library + jsdom)
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
 })
