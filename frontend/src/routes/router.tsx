@@ -3,9 +3,10 @@ import AdminLayout from '../layouts/AdminLayout'
 import MainLayout from '../layouts/MainLayout'
 import AdminHomePage from '../pages/admin/AdminHomePage'
 import AdminLoginPage from '../pages/admin/AdminLoginPage'
-import HomePage from '../pages/HomePage'
 import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
+import ProductDetailPage from '../pages/products/ProductDetailPage'
+import ProductListPage from '../pages/products/ProductListPage'
 import SellerHomePage from '../pages/SellerHomePage'
 import { RequireAdmin, RequireMember, RequireSeller } from './guards'
 
@@ -21,7 +22,8 @@ export const router = createBrowserRouter([
     path: '/',
     element: <MainLayout />,
     children: [
-      { index: true, element: <HomePage /> },
+      { index: true, element: <ProductListPage /> },
+      { path: 'products/:productId', element: <ProductDetailPage /> },
       { path: 'login', element: <LoginPage /> },
       {
         path: 'seller',

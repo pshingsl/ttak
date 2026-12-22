@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/authStore'
  */
 export default function MainLayout() {
   const session = useAuthStore((state) => state.session)
+  const ready = useAuthStore((state) => state.ready)
   const navigate = useNavigate()
   const member = session?.kind === 'MEMBER' ? session : null
 
@@ -33,20 +34,22 @@ export default function MainLayout() {
             </Button>
           )}
           <Box sx={{ flexGrow: 1 }} />
-          {member ? (
-            <>
-              <Typography variant="body2" color="text.secondary">
-                {member.member.nickname}님
-              </Typography>
-                            {/* async 함수는 void로 감싸서 넘긴다 (no-misused-promises) */}
-              <Button onClick={() => void handleLogout()}>로그아웃</Button>
-            </>
-          ) : (
-            // 로그인하지 않았으면 로그인 화면으로 가는 버튼
-            <Button component={RouterLink} to="/login" variant="contained" disableElevation>
-              로그인
-            </Button>
-          )}
+          {/* 로그인 복원 중에는 비워 둔다. 잠깐 "로그인" 버튼이 보였다가 닉네임으로 바뀌지 않게 (App.tsx) */}
+          {ready &&
+            (member ? (
+              <>
+                <Typography variant="body2" color="text.secondary">
+                  {member.member.nickname}님
+                </Typography>
+                {/* async 함수는 void로 감싸서 넘긴다 (no-misused-promises) */}
+                <Button onClick={() => void handleLogout()}>로그아웃</Button>
+              </>
+            ) : (
+              // 로그인하지 않았으면 로그인 화면으로 가는 버튼
+              <Button component={RouterLink} to="/login" variant="contained" disableElevation>
+                로그인
+              </Button>
+            ))}
         </Toolbar>
       </AppBar>
       <Container maxWidth="lg" sx={{ py: 4 }}>

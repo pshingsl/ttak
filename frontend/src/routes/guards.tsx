@@ -24,10 +24,17 @@ function useReturnTo(): string {
   return encodeURIComponent(location.pathname + location.search)
 }
 
-/** 회원만 (구매자·판매자 공통) */
+/**
+ * 회원만 (구매자·판매자 공통).
+ * 앱은 로그인 복원을 기다리지 않고 화면을 그리므로(App.tsx), 여기서 복원이 끝날 때까지(ready) 기다린 뒤 판단한다
+ */
 export function RequireMember({ children }: { children: ReactNode }) {
   const session = useAuthStore((state) => state.session)
+  const ready = useAuthStore((state) => state.ready)
   const returnTo = useReturnTo()
+  if (!ready) {
+    return <Loading />
+  }
   if (session?.kind !== 'MEMBER') {
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />
   }
@@ -51,7 +58,8 @@ export function RequireSeller({ children }: { children: ReactNode }) {
 
 /**
  * 관리자만. 관리자는 새로고침하면 토큰이 없어져 다시 로그인한다 (F-0 결정 A).
- * 30분이 지나 401을 받아도 http.ts가 로그인 상태를 지워서 여기로 온다
+ * 30분이 지나 401을 받아도 http.ts가 로그인 상태를 지워서 여기로 온다.
+ * 관리자는 복원하지 않으므로 ready를 기다리지 않는다
  */
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const session = useAuthStore((state) => state.session)

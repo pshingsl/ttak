@@ -9,6 +9,11 @@ export function formatWon(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`
 }
 
+/** 배송비 표시. 0이면 "무료배송" (판매자가 배송비 0원으로 등록한 상품) */
+export function formatShippingFee(fee: number): string {
+  return fee === 0 ? '무료배송' : `배송비 ${formatWon(fee)}`
+}
+
 /** "2026-11-30T14:00:00" → "2026-11-30 14:00". 서버 시각은 이미 한국 시간이라 바꾸지 않는다 (api.md 1.6) */
 export function formatDateTime(value: string | null | undefined): string {
   return value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '-'
