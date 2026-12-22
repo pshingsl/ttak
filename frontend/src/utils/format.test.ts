@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatDateTime, formatWon, safeReturnTo } from './format'
+import { formatDate, formatDateTime, formatShippingFee, formatWon, safeReturnTo } from './format'
 
 describe('format', () => {
   it('금액은 천 단위 쉼표와 원 (계산하지 않고 표시만)', () => {
     expect(formatWon(30000)).toBe('30,000원')
     expect(formatWon(0)).toBe('0원')
     expect(formatWon(-8800)).toBe('-8,800원')
+  })
+
+  it('배송비 0원은 무료배송', () => {
+    expect(formatShippingFee(0)).toBe('무료배송')
+    expect(formatShippingFee(3000)).toBe('배송비 3,000원')
   })
 
   it('시각은 서버 값(한국 시간) 그대로 분까지, 없으면 -', () => {

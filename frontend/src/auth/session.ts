@@ -19,15 +19,24 @@ let restoring: Promise<void> | null = null
 export function restoreSession(): Promise<void> {
   if (restoring === null) {
     restoring = (async () => {
+      // 복원이 넣은 토큰. 실패했을 때 "복원이 넣은 로그인"만 지우기 위해 기억한다
+      let restoredToken: string | null = null
       try {
         const refreshed = await refreshCoordinator.refresh()
-        if (refreshed) {
+        // [복원 중에 직접 로그인한 경우] 앱은 복원을 기다리지 않고 화면을 그리므로(App.tsx, F-1-1),
+        // 서버가 느리면 복원이 끝나기 전에 로그인 화면에서 로그인할 수 있다. 그 로그인을 덮어쓰지 않는다
+        if (refreshed && useAuthStore.getState().session === null) {
+          restoredToken = refreshed.accessToken
           useAuthStore.getState().setMember(refreshed.accessToken, refreshed.member)
           await loadMe()
         }
       } catch {
-        // 서버가 꺼져 있어도 화면은 열려야 한다 (로그인 안 된 상태로)
-        useAuthStore.getState().clear()
+        // 서버가 꺼져 있어도 화면은 열려야 한다 (로그인 안 된 상태로).
+        // 단, 지우는 것은 복원이 넣은 로그인뿐이다 (그사이 직접 로그인했으면 그대로 둠)
+        const session = useAuthStore.getState().session
+      if (restoredToken !== null && session?.accessToken === restoredToken) {
+          useAuthStore.getState().clear()
+        }
       } finally {
         useAuthStore.getState().markReady()
       }
