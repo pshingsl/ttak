@@ -30,7 +30,7 @@ import { QUANTITY_MAX, QUANTITY_MIN } from './cartQuantity'
  *  - **금액은 모두 서버 값**이다. 수량을 바꾸거나 빼면 서버에 보낸 뒤 장바구니를 다시 받아 금액을 바꾼다
  *    (화면에서 금액을 계산하지 않는다, conventions.md 14장)
  *  - 구매 불가(orderable=false) 상품은 흐리게 보이고, 합계에서 빠진다 (서버가 이미 빼고 계산)
- *  - 주문은 "주문 가능한 상품 전체"로 한다 (F-1-3 결정). 안 살 상품은 빼기로 지운다. 주문하기 버튼은 F-1-4
+ *  - 주문은 "주문 가능한 상품 전체"로 한다 (F-1-3 결정). 안 살 상품은 빼기로 지운다. 주문하기 → /order (F-1-4)
  */
 export default function CartPage() {
   const cart = useApiQuery('cart', (signal) => cartApi.get(signal))
@@ -106,7 +106,18 @@ export default function CartPage() {
             <Typography variant="caption" color="text.secondary">
               상품 금액과 판매자별 배송비를 더한 금액입니다. 구매 불가 상품은 빠집니다. 실제 결제 금액은 주문할 때 다시 계산됩니다.
             </Typography>
-            {/* 주문하기 버튼은 F-1-4(주문·결제)에서 이 자리에 붙인다 */}
+                        <Button
+              component={RouterLink}
+              to="/order"
+              variant="contained"
+              size="large"
+              fullWidth
+              sx={{ mt: 2 }}
+              // 주문 가능한 상품이 없으면(합계 0) 주문서로 가지 않는다. 바꾸는 중에도 막는다
+              disabled={data.totalAmount === 0 || locked}
+            >
+              주문하기
+            </Button>
           </Paper>
         </>
       )}
