@@ -16,16 +16,17 @@ import jakarta.validation.constraints.Size;
  */
 public record ShippingAddressRequest(
 
-        @NotBlank(message = "필수 값입니다")
-        @Size(max = 50, message = "50자 이하여야 합니다")
+        // @NotBlank·@Size 대신 @Pattern 하나로: 길이(2~50)까지 정규식에 넣어 칸 하나에 오류가 하나만 나오게 한다
+        @NotNull(message = "필수 값입니다")
+        @Pattern(regexp = ShippingAddress.RECEIVER_REGEX, message = "한글 또는 영문으로 2~50자여야 합니다 (숫자·특수문자 불가)")
         String receiver,
 
         @NotNull(message = "필수 값입니다")
-        @Pattern(regexp = ShippingAddress.PHONE_REGEX, message = "숫자 9~11자리여야 합니다")
+        @Pattern(regexp = ShippingAddress.PHONE_REGEX, message = "올바른 전화번호가 아닙니다 (휴대폰, 지역번호, 070)")
         String phone,
 
         @NotNull(message = "필수 값입니다")
-        @Pattern(regexp = ShippingAddress.ZIP_CODE_REGEX, message = "숫자 5자리여야 합니다")
+        @Pattern(regexp = ShippingAddress.ZIP_CODE_REGEX, message = "우편번호 5자리가 아닙니다")
         String zipCode,
 
         @NotBlank(message = "필수 값입니다")
