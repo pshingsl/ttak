@@ -1,4 +1,4 @@
-import { authApi, type LoginRequest } from '../api/auth'
+import { authApi, type LoginRequest, type SignupRequest } from '../api/auth'
 import { onSellerStatusChanged, refreshCoordinator } from '../api/http'
 import { useAuthStore } from '../stores/authStore'
 
@@ -49,6 +49,27 @@ export async function loginMember(request: LoginRequest): Promise<void> {
   const token = await authApi.login(request)
   useAuthStore.getState().setMember(token.accessToken, token.member)
   await loadMe()
+}
+
+/**
+ * 회원가입 뒤 바로 로그인 (F-1-2 결정: 가입 후 자동 로그인).
+ * 가입 API는 토큰을 주지 않으므로(api.md 4.1-1) 같은 아이디·비밀번호로 로그인 API를 이어서 부른다.
+ *
+ * 돌려주는 값
+ *  - 'LOGGED_IN':        가입과 로그인 모두 성공
+ *  - 'SIGNED_UP_ONLY':   가입은 됐는데 로그인이 실패함 (요청 수 제한 429, 서버 일시 오류 등).
+ *                        가입은 이미 된 것이라 오류로 던지지 않는다. 화면은 로그인 화면으로 보내 다시 로그인하게 한다
+ * 가입 자체가 실패하면(아이디 중복, 입력 오류) ApiError를 던진다
+ */
+export async function signupAndLogin(request: SignupRequest): Promise<'LOGGED_IN' | 'SIGNED_UP_ONLY'> {
+  await authApi.signup(request)
+  try {
+    await loginMember({ loginId: request.loginId, password: request.password })
+    return 'LOGGED_IN'
+  } catch {
+    // 로그인은 됐고 내 정보(/api/me)만 실패했으면 로그인된 것으로 본다 (판매자 메뉴만 늦게 뜸)
+    return useAuthStore.getState().session?.kind === 'MEMBER' ? 'LOGGED_IN' : 'SIGNED_UP_ONLY'
+  }
 }
 
 export async function loginAdmin(request: LoginRequest): Promise<void> {

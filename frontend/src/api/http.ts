@@ -30,7 +30,14 @@ export const http = axios.create({
 })
 
 /** 토큰을 붙이지도, 401에 재발급하지도 않는 인증 API (로그인·재발급 자체가 401일 수 있어서) */
-const AUTH_PATHS = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/admin/login', '/auth/signup']
+const AUTH_PATHS = [
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/admin/login',
+  '/auth/signup',
+  '/auth/login-ids', // 아이디 중복 확인 (F-1-2). '/auth/login'으로도 걸리지만 우연에 기대지 않게 따로 적는다
+]
 
 function isAuthPath(url: string | undefined): boolean {
   return url !== undefined && AUTH_PATHS.some((path) => url.startsWith(path))

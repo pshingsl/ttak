@@ -44,3 +44,14 @@ export const meSchema = z.object({
   sellerStatus: sellerStatusSchema.nullable(),
 })
 export type Me = z.infer<typeof meSchema>
+
+
+/** 회원가입 응답 (api.md 4.1-1). 토큰은 주지 않는다 (로그인은 4.1로 따로) */
+export const signupResponseSchema = z.object({
+  memberId: idSchema,
+})
+
+/** 아이디 중복 확인 응답 (api.md 4.1-2) */
+export const loginIdExistsSchema = z.object({
+  exists: z.boolean(),
+})
