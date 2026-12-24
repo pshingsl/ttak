@@ -1,5 +1,5 @@
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined'
-import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material'
+import { Alert, Button, CircularProgress, Stack, Typography } from '@mui/material'
 import { useEffect, useState } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router'
 import { z } from 'zod'
@@ -97,9 +97,14 @@ function PaymentConfirm({ orderNo, paymentKey, amount }: { orderNo: string; paym
             <br />
             결제 시각 {formatDateTime(view.payment.approvedAt)}
           </Typography>
-          <Button component={RouterLink} to="/" variant="contained">
-            쇼핑 계속하기
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button component={RouterLink} to={`/orders/${view.payment.paymentId}`} variant="contained">
+              주문 상세 보기
+            </Button>
+            <Button component={RouterLink} to="/">
+              쇼핑 계속하기
+            </Button>
+          </Stack>
         </Stack>
       )}
 
@@ -108,12 +113,16 @@ function PaymentConfirm({ orderNo, paymentKey, amount }: { orderNo: string; paym
           <Alert severity="warning">{view.message}</Alert>
           <Typography variant="body2" color="text.secondary">
             카드에서 돈이 빠져나갔다면 결제는 곧 확인됩니다. 같은 결제가 두 번 승인되지는 않으니 안심하고 다시 확인해 주세요.
+            지금 떠나셔도 주문 내역에 "결제 확인 중"으로 남아 있고, 그곳에서 다시 확인할 수 있습니다.
           </Typography>
-          <Box>
+          <Stack direction="row" spacing={1}>
             <Button variant="contained" onClick={retry}>
               다시 확인
             </Button>
-          </Box>
+            <Button component={RouterLink} to="/orders">
+              주문 내역으로
+            </Button>
+          </Stack>
         </Stack>
       )}
 

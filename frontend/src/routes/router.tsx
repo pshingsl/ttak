@@ -7,6 +7,8 @@ import CartPage from '../pages/cart/CartPage'
 import LoginPage from '../pages/LoginPage'
 import NotFoundPage from '../pages/NotFoundPage'
 import OrderPage from '../pages/order/OrderPage'
+import OrderDetailPage from '../pages/orders/OrderDetailPage'
+import OrderListPage from '../pages/orders/OrderListPage'
 import PaymentFailPage from '../pages/payment/PaymentFailPage'
 import PaymentSuccessPage from '../pages/payment/PaymentSuccessPage'
 import ProductDetailPage from '../pages/products/ProductDetailPage'
@@ -19,6 +21,7 @@ import { RequireAdmin, RequireMember, RequireSeller } from './guards'
  * 화면 주소 (requirements.md 화면 목록 UI-B, UI-S, UI-A).
  *  - /           구매자. 상품 목록(/)·상세(/products/:id)·로그인·회원가입은 로그인 없이 본다 (api.md 1.1 공개 API)
  *  - /cart, /order          장바구니·주문서: 로그인한 회원
+ *  - /orders, /orders/:id   주문 내역·상세(구매 확정): 로그인한 회원
  *  - /payment/success|fail  Toss 결제창이 돌아오는 주소. 성공은 승인 요청을 보내므로 로그인한 회원, 실패는 안내만
  *  - /seller/*   판매자 센터: 회원 + 승인된 판매자
  *  - /admin/*    관리자: 관리자 토큰
@@ -46,6 +49,22 @@ export const router = createBrowserRouter([
         element: (
           <RequireMember>
             <OrderPage />
+          </RequireMember>
+        ),
+      },
+            {
+        path: 'orders',
+        element: (
+          <RequireMember>
+            <OrderListPage />
+          </RequireMember>
+        ),
+      },
+      {
+        path: 'orders/:paymentId',
+        element: (
+          <RequireMember>
+            <OrderDetailPage />
           </RequireMember>
         ),
       },
