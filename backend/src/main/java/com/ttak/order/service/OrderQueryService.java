@@ -4,6 +4,7 @@ import com.ttak.common.exception.BusinessException;
 import com.ttak.common.exception.ErrorCode;
 import com.ttak.common.response.PageResponse;
 import com.ttak.order.domain.OrderSheet;
+import com.ttak.order.domain.OrderProgress;
 import com.ttak.order.domain.Payment;
 import com.ttak.order.domain.PaymentStatus;
 import com.ttak.order.dto.OrderDetailResponse;
@@ -84,9 +85,13 @@ public class OrderQueryService {
     // =================================================================
 
     private static OrderSummaryResponse toSummary(OrderSummaryRow row) {
+        // 진행 상태: 가장 뒤처진 판매자 주문 기준 (OrderProgress, 2026-12-24 결정)
+        OrderProgress progress = OrderProgress.of(row.paidCount(), row.shippedCount(), row.deliveredCount(),
+                row.confirmableCount());
         return new OrderSummaryResponse(row.paymentId(), row.orderNo(),
                 OrderSheet.orderName(row.firstProductName(), row.itemCount()),   // 결제창과 같은 이름
-                row.status(), row.totalAmount(), row.orderedAt(), row.approvedAt());
+                row.status(), row.totalAmount(), row.orderedAt(), row.approvedAt(),
+                progress.name(), row.confirmableCount());
     }
 
     private static OrderDetailResponse.SellerOrderDetail toSellerOrderDetail(SellerOrderRow row,
