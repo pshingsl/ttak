@@ -33,7 +33,8 @@ public enum OrderProgress {
      * @param deliveredCount   배송 완료(DELIVERED) 판매자 주문 수
      * @param confirmableCount 배송 완료된 판매자 주문 안에서 아직 ORDERED인 주문 상품 수 (구매 확정 버튼이 보일 상품)
      */
-    public static OrderProgress of(PaymentStatus paymentStatus, int paidCount, int shippedCount, int deliveredCount, int confirmableCount) {
+    public static OrderProgress of(PaymentStatus paymentStatus, int paidCount, int shippedCount, int deliveredCount,
+                                   int confirmableCount) {
         if (paidCount < 0 || shippedCount < 0 || deliveredCount < 0 || confirmableCount < 0) {
             throw new IllegalArgumentException("개수는 음수일 수 없습니다: paid=" + paidCount + ", shipped=" + shippedCount
                     + ", delivered=" + deliveredCount + ", confirmable=" + confirmableCount);
