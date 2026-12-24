@@ -80,4 +80,12 @@ export const paymentsApi = {
    */
   confirm: (input: PaymentConfirmInput) =>
     post('/payments/confirm', paymentApprovedSchema, input, { timeout: PAYMENT_CONFIRM_TIMEOUT_MS }),
+
+  /**
+   * 결제 다시 확인 (api.md 4.8-3, FR-ORD-10). 주문 내역의 "결제 확인 중" 주문에서 부른다.
+   * 본문 없음: 서버가 저장된 키·금액으로 Toss에 확인한다. 응답·오류는 승인과 같다 (PG_TIMEOUT이면 아직 모름).
+   * 서버가 Toss를 조회한 뒤 승인까지 부를 수 있어서 제한 시간은 승인과 같게 30초
+   */
+  recheck: (paymentId: number) =>
+    post(`/payments/${paymentId}/recheck`, paymentApprovedSchema, undefined, { timeout: PAYMENT_CONFIRM_TIMEOUT_MS }),
 }

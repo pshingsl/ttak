@@ -21,16 +21,31 @@ export default function MainLayout() {
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'grey.50' }}>
       <AppBar position="static" color="default" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <Toolbar sx={{ gap: 1 }}>
-          <Typography component={RouterLink} to="/" variant="h6" sx={{ color: 'primary.main', textDecoration: 'none', mr: 2 }}>
+        {/*
+          휴대폰 폭(375px)에서도 한 줄에 들어가게: 버튼 글자는 줄바꿈하지 않고, 좁은 화면에서는 여백을 줄인다.
+          "& .MuiButton-root"는 이 막대 안의 모든 버튼에 같은 모양을 준다 (버튼마다 sx를 반복하지 않으려고)
+        */}
+        <Toolbar
+          sx={{
+            gap: { xs: 0.25, sm: 1 },
+            px: { xs: 1, sm: 2 },
+            '& .MuiButton-root': { whiteSpace: 'nowrap', minWidth: 0, px: { xs: 0.75, sm: 1 } },
+          }}
+        >
+          <Typography component={RouterLink} to="/" variant="h6" sx={{ color: 'primary.main', textDecoration: 'none', mr: { xs: 0.5, sm: 2 } }}>
             딱
           </Typography>
           <Button component={RouterLink} to="/">
             상품
           </Button>
-           {member && (
+          {member && (
             <Button component={RouterLink} to="/cart">
               장바구니
+            </Button>
+          )}
+          {member && (
+            <Button component={RouterLink} to="/orders">
+              주문 내역
             </Button>
           )}
           {member?.me?.isSeller && (
@@ -43,7 +58,8 @@ export default function MainLayout() {
           {ready &&
             (member ? (
               <>
-                <Typography variant="body2" color="text.secondary">
+                {/* 닉네임은 좁은 화면(xs)에서 숨긴다. 메뉴 버튼이 더 중요해서 */}
+                <Typography variant="body2" color="text.secondary" noWrap sx={{ display: { xs: 'none', sm: 'block' } }}>
                   {member.member.nickname}님
                 </Typography>
                 {/* async 함수는 void로 감싸서 넘긴다 (no-misused-promises) */}
