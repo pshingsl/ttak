@@ -103,6 +103,47 @@ class OrderQueryControllerTest {
     }
 
     @Test
+    @DisplayName("[FR-ORD-08, 2026-12-24] 진행 상태는 가장 뒤처진 판매자 주문 기준. 배송 완료면 확정할 상품 수도 준다")
+    void listShowsProgress() throws Exception {
+        // ① 판매자 A·B 모두 발송 전 → 상품 준비 중
+        long preparing = approve(order(product(sellerA, "지갑"), product(sellerB, "머그컵")));
+        clock.advance(Duration.ofMinutes(1));
+        // ② A는 발송, B는 발송 전 → 가장 뒤처진 B 기준이라 여전히 상품 준비 중
+        long partlyShipped = approve(order(product(sellerA, "벨트"), product(sellerB, "컵받침")));
+        data.markShipped(sellerOrderIds(partlyShipped).get(0), "2026-12-07 12:00:00");
+        clock.advance(Duration.ofMinutes(1));
+        // ③ 발송 → 배송 중
+        long shipping = approve(order(product(sellerA, "필통")));
+        data.markShipped(sellerOrderIds(shipping).get(0), "2026-12-07 12:00:00");
+        clock.advance(Duration.ofMinutes(1));
+        // ④ 한 판매자 상품 2개 배송 완료, 1개만 확정 → 배송 완료(확정할 상품 1개)
+        long delivered = approve(order(product(sellerA, "열쇠고리"), product(sellerA, "카드지갑")));
+        data.markDelivered(sellerOrderIds(delivered).get(0), "2026-12-08 10:00:00", "2026-12-15 00:00:00");
+        confirm(orderItemIds(delivered).get(0));
+        clock.advance(Duration.ofMinutes(1));
+        // ⑤ 배송 완료 + 모두 확정 → 구매 확정
+        long confirmed = approve(order(product(sellerA, "손거울")));
+        data.markDelivered(sellerOrderIds(confirmed).get(0), "2026-12-08 10:00:00", "2026-12-15 00:00:00");
+        confirm(orderItemIds(confirmed).get(0));
+
+        myOrders("0", "20")                                     // 최신순: ⑤ ④ ③ ② ①
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].paymentId").value(confirmed))
+                .andExpect(jsonPath("$.data.content[0].progress").value("CONFIRMED"))
+                .andExpect(jsonPath("$.data.content[0].confirmableCount").value(0))
+                .andExpect(jsonPath("$.data.content[1].paymentId").value(delivered))
+                .andExpect(jsonPath("$.data.content[1].progress").value("DELIVERED"))
+                .andExpect(jsonPath("$.data.content[1].confirmableCount").value(1))
+                .andExpect(jsonPath("$.data.content[2].paymentId").value(shipping))
+                .andExpect(jsonPath("$.data.content[2].progress").value("SHIPPING"))
+                .andExpect(jsonPath("$.data.content[3].paymentId").value(partlyShipped))
+                .andExpect(jsonPath("$.data.content[3].progress").value("PREPARING"))
+                .andExpect(jsonPath("$.data.content[4].paymentId").value(preparing))
+                .andExpect(jsonPath("$.data.content[4].progress").value("PREPARING"))
+                .andExpect(jsonPath("$.data.content[4].confirmableCount").value(0));
+    }
+
+    @Test
     @DisplayName("[NFR-SEC-03] 다른 회원의 주문은 목록에 없다")
     void othersOrdersAreHidden() throws Exception {
         long other = data.member("querybuyer02");
@@ -192,6 +233,27 @@ class OrderQueryControllerTest {
                 paymentId);
         jdbcTemplate.update("UPDATE seller_order SET status = 'CANCELED' WHERE payment_id = ?", paymentId);
         return paymentId;
+    }
+
+    /** 이 결제의 판매자별 주문 ID (만든 순서) */
+    private List<Long> sellerOrderIds(long paymentId) {
+        return jdbcTemplate.queryForList(
+                "SELECT seller_order_id FROM seller_order WHERE payment_id = ? ORDER BY seller_order_id", Long.class, paymentId);
+    }
+
+    /** 이 결제의 주문 상품 ID (주문한 순서) */
+    private List<Long> orderItemIds(long paymentId) {
+        return jdbcTemplate.queryForList("""
+                SELECT oi.order_item_id FROM order_item oi
+                JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+                WHERE so.payment_id = ? ORDER BY oi.order_item_id""", Long.class, paymentId);
+    }
+
+    /** 구매자 확정 상태로 (ck_order_item_confirmed: 확정 시각·처리 시각·방식). 확정 흐름은 4.11 테스트가 확인 */
+    private void confirm(long orderItemId) {
+        jdbcTemplate.update("""
+                UPDATE order_item SET status = 'CONFIRMED', confirmed_at = ?, confirm_processed_at = ?, confirm_type = 'MANUAL'
+                WHERE order_item_id = ?""", "2026-12-09 10:00:00", "2026-12-09 10:00:00", orderItemId);
     }
 
     private ResultActions myOrders(String page, String size) throws Exception {

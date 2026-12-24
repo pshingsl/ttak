@@ -43,14 +43,16 @@
 
     <!-- member_id 조건: 남의 주문번호를 보내도 읽히지 않는다 (api.md 1.4: 403이 아니라 404) -->
     <select id="findByOrderNoAndMemberId" resultMap="paymentMap">
-        SELECT <include refid="paymentColumns"/>
+        SELECT
+        <include refid="paymentColumns"/>
         FROM payment
         WHERE order_no = #{orderNo}
         AND member_id = #{memberId}
     </select>
 
     <select id="findById" resultMap="paymentMap">
-        SELECT <include refid="paymentColumns"/>
+        SELECT
+        <include refid="paymentColumns"/>
         FROM payment
         WHERE payment_id = #{paymentId}
     </select>
@@ -62,7 +64,7 @@
     <update id="attachPaymentKey">
         UPDATE payment
         SET pg_payment_key = #{pgPaymentKey},
-        updated_at     = #{updatedAt}
+        updated_at = #{updatedAt}
         WHERE payment_id = #{paymentId}
         AND status = 'READY'
         AND pg_payment_key IS NULL
@@ -71,9 +73,9 @@
     <!-- T-02. 조건이 ck_payment_approved와 맞물린다: 승인이면 키와 승인 시각이 있어야 한다 -->
     <update id="approve">
         UPDATE payment
-        SET status      = 'APPROVED',
+        SET status = 'APPROVED',
         approved_at = #{approvedAt},
-        updated_at  = #{updatedAt}
+        updated_at = #{updatedAt}
         WHERE payment_id = #{paymentId}
         AND status = 'READY'
         AND pg_payment_key IS NOT NULL
@@ -82,9 +84,9 @@
     <!-- T-03 -->
     <update id="fail">
         UPDATE payment
-        SET status       = 'FAILED',
+        SET status = 'FAILED',
         failure_code = #{failureCode},
-        updated_at   = #{updatedAt}
+        updated_at = #{updatedAt}
         WHERE payment_id = #{paymentId}
         AND status = 'READY'
     </update>
@@ -94,7 +96,8 @@
  ============================================================ -->
 
     <select id="findByIdAndMemberId" resultMap="paymentMap">
-        SELECT <include refid="paymentColumns"/>
+        SELECT
+        <include refid="paymentColumns"/>
         FROM payment
         WHERE payment_id = #{paymentId}
         AND member_id = #{memberId}
@@ -102,14 +105,18 @@
 
     <resultMap id="orderSummaryRowMap" type="com.ttak.order.dto.OrderSummaryRow">
         <constructor>
-            <arg column="payment_id"         javaType="_long"/>
-            <arg column="order_no"           javaType="string"/>
-            <arg column="total_amount"       javaType="_long"/>
-            <arg column="status"             javaType="string"/>
-            <arg column="created_at"         javaType="java.time.LocalDateTime"/>
-            <arg column="approved_at"        javaType="java.time.LocalDateTime"/>
+            <arg column="payment_id" javaType="_long"/>
+            <arg column="order_no" javaType="string"/>
+            <arg column="total_amount" javaType="_long"/>
+            <arg column="status" javaType="string"/>
+            <arg column="created_at" javaType="java.time.LocalDateTime"/>
+            <arg column="approved_at" javaType="java.time.LocalDateTime"/>
             <arg column="first_product_name" javaType="string"/>
-            <arg column="item_count"         javaType="_int"/>
+            <arg column="item_count" javaType="_int"/>
+            <arg column="paid_count" javaType="_int"/>
+            <arg column="shipped_count" javaType="_int"/>
+            <arg column="delivered_count" javaType="_int"/>
+            <arg column="confirmable_count" javaType="_int"/>
         </constructor>
     </resultMap>
 
@@ -126,8 +133,10 @@
       내 주문 목록. 최신순.
       idx_payment_member_created (member_id, created_at)를 거꾸로 읽는다. InnoDB 보조 인덱스 끝에는 기본 키가 붙어 있어서
       (member_id, created_at, payment_id) 순서로 정렬돼 있다 → ORDER BY까지 인덱스로 끝난다.
-      첫 상품 이름·줄 수는 한 페이지(최대 100건)의 결제마다 하위 쿼리로 구한다.
-      두 하위 쿼리 모두 uk_seller_order_payment_seller(payment_id 앞)와 order_item 외래 키 인덱스로 찾는다
+            첫 상품 이름·줄 수·진행 상태용 개수는 한 페이지(최대 100건)의 결제마다 하위 쿼리로 구한다.
+      모든 하위 쿼리가 uk_seller_order_payment_seller(payment_id 앞)와 order_item 외래 키 인덱스로 찾는다.
+      진행 상태 개수(FR-ORD-08, 2026-12-24 결정): 판매자별 주문 상태별 수 + 배송 완료된 판매자 주문 안의 ORDERED 상품 수.
+      상태를 정하는 규칙은 OrderProgress(domain)에 있다. SQL은 세기만 한다
     -->
     <select id="findBuyerOrders" resultMap="orderSummaryRowMap">
         SELECT p.payment_id, p.order_no, p.total_amount, p.status, p.created_at, p.approved_at,
@@ -140,7 +149,20 @@
         (SELECT COUNT(*)
         FROM order_item oi
         JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
-        WHERE so.payment_id = p.payment_id) AS item_count
+        WHERE so.payment_id = p.payment_id) AS item_count,
+        (SELECT COUNT(*)
+        FROM seller_order so
+        WHERE so.payment_id = p.payment_id AND so.status = 'PAID') AS paid_count,
+        (SELECT COUNT(*)
+        FROM seller_order so
+        WHERE so.payment_id = p.payment_id AND so.status = 'SHIPPED') AS shipped_count,
+        (SELECT COUNT(*)
+        FROM seller_order so
+        WHERE so.payment_id = p.payment_id AND so.status = 'DELIVERED') AS delivered_count,
+        (SELECT COUNT(*)
+        FROM order_item oi
+        JOIN seller_order so ON so.seller_order_id = oi.seller_order_id
+        WHERE so.payment_id = p.payment_id AND so.status = 'DELIVERED' AND oi.status = 'ORDERED') AS confirmable_count
         FROM payment p
         <include refid="buyerOrdersWhere"/>
         ORDER BY p.created_at DESC, p.payment_id DESC
