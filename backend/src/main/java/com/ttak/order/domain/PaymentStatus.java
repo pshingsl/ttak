@@ -24,8 +24,9 @@ public enum PaymentStatus {
     }
 
     /**
-     * 구매자의 "내 주문"에 보이는가 (9-6 결정, api.md 4.8-1).
-     * 한 번이라도 결제된 것만 주문이다. READY(결제창을 닫음)와 FAILED(거절)는 주문이 아니라 "결제 시도"라서 보이지 않는다.
+     * 결제된 상태인가 (9-6 결정, api.md 4.8-1). 구매자의 "내 주문"에는 이 상태 + 결과 모름(READY + 키)이 보인다:
+     * 그 규칙은 키도 봐야 해서 Payment.isVisibleToBuyer()에 있다 (2026-12-25 결정).
+     * 한 번이라도 결제된 것만 주문이다. READY(결제창을 닫음)와 FAILED(거절)는 주문이 아니라 "결제 시도"다.
      * 기록은 DB에 남는다 (대사, 고객 문의, P3 정리 배치)
      */
     public boolean isVisibleToBuyer() {

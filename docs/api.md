@@ -44,6 +44,7 @@
 | 3.5 | 2026-12-15 | 3.10 같은 키 동시 요청도 기록 하나·같은 결과. 4.16 남은 옛 문장 정리 (#12 12-6) |
 | 3.6 | 2026-12-23 | 4.7 배송지 규칙 강화 (F-1-4 결정): 받는 분은 한글·영문·공백 2~50자, 연락처는 국내 번호 형식(010·011·016~019·02·지역번호·070), 우편번호 첫 자리 0~6. 화면은 연락처 자동 하이픈, 주소·우편번호는 우편번호 검색으로만 채움 |
 | 3.7 | 2026-12-24 | 4.8-1 목록에 진행 상태 `progress`(가장 뒤처진 판매자 주문 기준)와 `confirmableCount` 추가 (F-1-5 결정) |
+| 3.8 | 2026-12-25 | 결과 모름 결제(READY + `paymentKey` 저장)를 내 주문 목록·상세에 보임, 진행 상태 `PAYMENT_CHECKING`. 4.8-3 결제 다시 확인 API 추가, 5장 `PAYMENT_NOT_CHECKABLE`. P1에는 결제 대사(P2)가 없어서 구매자가 스스로 확인하게 함 (FR-ORD-10, 2026-12-25 결정) |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -258,7 +259,8 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 | DELETE | `/api/cart-items/{cartItemId}` | 장바구니에서 빼기 | FR-ORD-01 | P1 |
 | POST | `/api/orders` | 주문 생성 (결제 준비, `orderNo` 발급) | FR-ORD-02, 03, 04 | P1 |
 | POST | `/api/payments/confirm` | 결제 승인 | FR-ORD-04, 05, 06, 07 | P1 |
-| GET | `/api/orders` | 내 주문 목록 (결제된 주문만, 4.8-1) | FR-ORD-08 | P1 |
+| POST | `/api/payments/{paymentId}/recheck` | 결제 다시 확인 (결과 모름 결제, 4.8-3) | FR-ORD-10 | P1 |
+| GET | `/api/orders` | 내 주문 목록 (결제된 주문 + 결과 모름 결제, 4.8-1) | FR-ORD-08 | P1 |
 | GET | `/api/orders/{paymentId}` | 주문 상세 (판매자별 주문, 주문 상품, 4.8-2) | FR-ORD-08 | P1 |
 
 ### 3.5 배송 (DLV)
@@ -1065,7 +1067,16 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 `GET /api/orders?page=0&size=20` · 로그인한 회원 · FR-ORD-08
 
-**결제된 주문만** 보입니다 (`APPROVED`, P2의 `PARTIAL_CANCELED`·`CANCELED`). 결제창을 닫아 `READY`로 남은 결제와 거절된 `FAILED` 결제는 "결제 시도"라서 보이지 않습니다. 기록은 DB에 남습니다. (2026-12-10 결정, #9 9-6)
+보이는 결제 (2026-12-10 결정 #9 9-6, 2026-12-25 결정):
+
+| 결제 | 보임 | 이유 |
+|---|---|---|
+| 결제됨 (`APPROVED`, P2의 `PARTIAL_CANCELED`·`CANCELED`) | O | 주문 |
+| **결과 모름** (`READY` + `paymentKey` 저장됨) | O, `status: "READY"`, `progress: "PAYMENT_CHECKING"` | 승인 요청에 Toss가 응답하지 않은 결제(POL-39). 돈이 나갔을 수 있다. P1에는 결제 대사(P2)가 없으므로 숨기면 아무도 모르게 된다. 구매자가 4.8-3으로 확인한다 |
+| 결제창을 닫음 (`READY`, 키 없음) | X | 결제 시도. 돈이 나가지 않았다 |
+| 거절 (`FAILED`) | X | 결제 시도 |
+
+보이지 않는 결제도 기록은 DB에 남습니다.
 
 주문 시각 최신순, 페이징은 1.5와 같습니다.
 
@@ -1091,6 +1102,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 | `progress` | 조건 |
 |---|---|
+| `PAYMENT_CHECKING` | 결제가 아직 결과 모름(`READY`). 판매자별 주문은 모두 결제 전 (2026-12-25) |
 | `PREPARING` | 발송 전(`PAID`)인 판매자 주문이 하나라도 있음 |
 | `SHIPPING` | 발송 전은 없고 배송 중(`SHIPPED`)이 있음 |
 | `DELIVERED` | 모두 배송 완료이고 구매 확정할 상품이 남음 |
@@ -1134,7 +1146,38 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 
 | 에러 코드 | 상태 | 경우 |
 |---|---|---|
-| `PAYMENT_NOT_FOUND` | 404 | 없거나, 내 주문이 아니거나, 결제되지 않은 주문(`READY`·`FAILED`) |
+| `PAYMENT_NOT_FOUND` | 404 | 없거나, 내 주문이 아니거나, 보이지 않는 결제(결제창을 닫은 `READY`, `FAILED`) |
+
+결과 모름 결제의 상세는 `status: "READY"`, 판매자별 주문은 `PAYMENT_PENDING`, `approvedAt: null`입니다.
+
+### 4.8-3 결제 다시 확인
+
+`POST /api/payments/{paymentId}/recheck` · 로그인한 회원 · FR-ORD-10 (2026-12-25 결정)
+
+주문 내역의 "결제 확인 중" 주문에서 부릅니다. 결제 결과 화면(4.8)을 떠난 구매자가 결과 모름 결제를 스스로 확인합니다.
+**요청 본문 없음**: 서버에 저장된 `paymentKey`와 결제 금액으로 확인합니다 (사용자가 보낸 값을 믿지 않음).
+
+```
+1. 내 결제를 찾음 (없거나 남의 것이면 404 PAYMENT_NOT_FOUND)
+2. 이미 승인됨 → Toss를 부르지 않고 그 결과 (멱등)
+   실패함 → 409 PAYMENT_ALREADY_FAILED
+   READY인데 키가 없음(결제창을 닫음) → 409 PAYMENT_NOT_CHECKABLE (Toss에 물어볼 결제가 없음)
+3. READY + 키 → 4.8의 4단계와 같은 길: [트랜잭션 밖] Toss 결제 조회
+   - Toss에서 승인돼 있음(주문번호·금액 일치) → 우리 쪽만 승인 저장 (Toss 승인을 다시 부르지 않음)
+   - Toss에서 승인 전 → 저장된 키로 승인 요청 (4.8의 6~7단계)
+   - 조회도 응답 없음 → 그대로 두고 502 PG_TIMEOUT
+   - Toss에 없음·취소·만료·값 다름 → 실패 처리하고 502 PG_APPROVAL_FAILED (목록에서 사라짐)
+```
+
+응답 `200`은 결제 승인(4.8)과 같습니다 (`paymentId`, `status: "APPROVED"`, `approvedAt`, `totalAmount`).
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `PAYMENT_NOT_FOUND` | 404 | 없거나 내 결제가 아님 |
+| `PAYMENT_NOT_CHECKABLE` | 409 | 결제창을 닫아 키가 없는 결제 (확인할 것이 없음, 다시 주문) |
+| `PAYMENT_ALREADY_FAILED` | 409 | 이미 실패한 결제 |
+| `PG_TIMEOUT` | 502 | Toss 조회·승인에 응답이 없음. 결제는 그대로 결과 모름 |
+| `PG_APPROVAL_FAILED` | 502 | Toss가 거절했거나 Toss에 그 결제가 없음. 결제는 실패 |
 
 ### 4.9 발송 처리
 
@@ -1498,6 +1541,7 @@ Toss 결제창에서 결제를 마치면, 프론트가 Toss에게 받은 값을 
 | `PAYMENT_AMOUNT_MISMATCH` | 409 | |
 | `PAYMENT_ALREADY_FAILED` | 409 | |
 | `PAYMENT_KEY_MISMATCH` | 409 | 결제에 이미 다른 `paymentKey`로 승인을 요청함, 또는 그 키를 다른 주문에서 씀 (9-5) |
+| `PAYMENT_NOT_CHECKABLE` | 409 | 결제 다시 확인(4.8-3)을 요청했는데 키가 없는 결제 (결제창을 닫음) |
 | `SELLER_ORDER_NOT_PAID` | 409 | |
 | `SELLER_ORDER_NOT_SHIPPED` | 409 | |
 | `ORDER_ITEM_NOT_DELIVERED` | 409 | |

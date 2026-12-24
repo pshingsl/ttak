@@ -42,6 +42,13 @@ public class PaymentStateService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND, "orderNo=" + orderNo.value()));
     }
 
+    /** 내 결제 (결제 번호로). 없거나 남의 것이면 404 (주문 내역의 "결제 확인", api.md 4.8-3) */
+    @Transactional(readOnly = true)
+    public Payment findMineById(long memberId, long paymentId) {
+        return paymentMapper.findByIdAndMemberId(paymentId, memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND, "paymentId=" + paymentId));
+    }
+
     /**
      * 승인 요청 직전 키 저장 (POL-39 1번). 이 트랜잭션이 끝나야(커밋) Toss를 부른다.
      * 0행 = 같은 결제의 다른 요청이 먼저 키를 저장했거나 상태를 바꿨다.

@@ -17,6 +17,7 @@
 | 0.9 | 2026-12-14 | 7장 T-61: 연결 실패는 `DEFERRED`, 5xx·본문 오류는 `UNKNOWN`, 422는 `FAILED` (POL-20 표, #12 12-2) |
 | 1.0 | 2026-12-14 | 6장: 지급 하나의 처리 순서(트랜잭션 두 개 + 사이의 은행 호출), 실행마다 은행 호출 한 번, T-44는 `SettlementPayoutService.markPaid` (#12 12-3) |
 | 1.1 | 2026-12-15 | 5장 T-41: 가린 계좌번호도 복사 (V12, #12 12-5) |
+| 1.2 | 2026-12-25 | 1장 T-02·T-03을 결제 다시 확인 API(api.md 4.8-3)에서도 일으킴, 결과 모름 결제는 구매자에게 "결제 확인 중"으로 보임 (FR-ORD-10) |
 
 ---
 
@@ -79,14 +80,15 @@
 | ID | 현재 → 다음 | 언제 / 누가 | 조건 | 도메인 메서드 | 근거 |
 |---|---|---|---|---|---|
 | T-01 | (생성) → `READY` | 구매자 주문서 생성 | 자기 상품이 아님 | `Payment.create()` | FR-ORD, POL-38 |
-| T-02 | `READY` → `APPROVED` | 결제 승인 API | Toss 승인 성공, 금액 일치 | `approve(paymentKey, at)` | FR-ORD-04, 05 |
-| T-03 | `READY` → `FAILED` | 결제 승인 API | Toss가 **명확한 실패**를 돌려줌. 응답 없음은 `READY` 그대로 | `fail(reason)` | POL-39 |
+| T-02 | `READY` → `APPROVED` | 결제 승인 API, 결제 다시 확인 API (api.md 4.8-3) | Toss 승인 성공, 금액 일치 | `approve(paymentKey, at)` | FR-ORD-04, 05, 10 |
+| T-03 | `READY` → `FAILED` | 결제 승인 API, 결제 다시 확인 API (api.md 4.8-3) | Toss가 **명확한 실패**를 돌려줌. 응답 없음은 `READY` 그대로 | `fail(reason)` | POL-39 |
 | T-04 | `APPROVED` → `PARTIAL_CANCELED` | 환불 완료 | 일부 주문 상품만 환불 | `cancelPartially()` | P2, POL-10 |
 | T-05 | `APPROVED`·`PARTIAL_CANCELED` → `CANCELED` | 환불 완료 / 보상 취소 | 남은 금액 전부 취소 | `cancel()` | P2, POL-31 |
 
 - `APPROVED`에서 같은 승인 요청이 다시 오면 상태를 바꾸지 않고 기존 결과를 돌려줍니다. (멱등, FR-ORD-05)
 - `FAILED`에서 승인 요청이 오면 `PAYMENT_ALREADY_FAILED` (409).
 - **Toss가 응답하지 않으면 `READY` 그대로 둡니다.** 승인 요청 전에 `pg_payment_key`를 먼저 저장해 두고, 다시 요청이 오면 Toss 결제 조회로 먼저 확인합니다. 승인돼 있으면 T-02, 아니면 승인을 다시 요청합니다. (POL-39, FR-ORD-10)
+- 이 "결과 모름" 결제(`READY` + 키)는 구매자의 내 주문에 "결제 확인 중"으로 보이고, 구매자가 **결제 다시 확인 API**(api.md 4.8-3)로 같은 확인을 요청할 수 있습니다. P1에는 결제 대사(P2)가 없어서, 결제 결과 화면을 떠난 구매자가 스스로 해결할 길이 필요합니다. (2026-12-25 결정)
 
 ## 2. 판매자별 주문 (`seller_order`)
 

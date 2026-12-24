@@ -98,6 +98,46 @@ public class Payment {
         return ConfirmDecision.LOOKUP_FIRST;
     }
 
+    /**
+     * 결과 모름 (POL-39): 승인 요청 전에 키를 저장했는데(5단계), 승인·실패가 정해지지 않은 결제.
+     * Toss에서 돈이 나갔을 수도 있다. 결제창을 닫은 READY는 키가 없어서 여기에 들지 않는다.
+     * SQL에도 같은 조건이 있다 (PaymentMapper.xml buyerOrdersWhere). 바꾸면 둘 다 바꾼다
+     */
+    public boolean isUnknownResult() {
+        return status == PaymentStatus.READY && pgPaymentKey != null;
+    }
+
+    /**
+     * 구매자의 "내 주문"에 보이는가 (api.md 4.8-1, 9-6 결정 + 2026-12-25 결정).
+     * 결제된 주문(PaymentStatus.isVisibleToBuyer) + 결과 모름. P1에는 결제 대사(P2 FR-REC-01)가 없어서,
+     * 결과 모름 결제를 숨기면 돈은 나갔는데 아무도 모르는 주문이 생긴다. 보여주고 구매자가 다시 확인하게 한다
+     */
+    public boolean isVisibleToBuyer() {
+        return status.isVisibleToBuyer() || isUnknownResult();
+    }
+
+    /**
+     * 주문 내역에서 "결제 확인"을 눌렀을 때 (FR-ORD-10, api.md 4.8-3). 요청 값 없이 저장된 키·금액으로 확인한다.
+     *   이미 승인됨 → 그 결과 (Toss를 부르지 않음)
+     *   결과 모름   → Toss 조회부터 (승인 요청의 4단계와 같은 길)
+     *   키 없는 READY(결제창을 닫음) → 409: Toss에 물어볼 결제가 없다
+     *   실패함      → 409: 새로 주문해야 한다
+     */
+    public ConfirmDecision decideRecheck() {
+        return switch (status) {
+            case APPROVED -> ConfirmDecision.ALREADY_APPROVED;
+            case FAILED -> throw new BusinessException(ErrorCode.PAYMENT_ALREADY_FAILED, "orderNo=" + orderNo);
+            case READY -> {
+                if (pgPaymentKey == null) {
+                    throw new BusinessException(ErrorCode.PAYMENT_NOT_CHECKABLE, "orderNo=" + orderNo);
+                }
+                yield ConfirmDecision.LOOKUP_FIRST;
+            }
+            // P1에는 없는 상태 (환불 P2). 생기면 이 메서드도 고쳐야 한다는 신호
+            default -> throw new IllegalStateException("다시 확인할 수 없는 상태: " + status + ", orderNo=" + orderNo);
+        };
+    }
+
     /** 승인 요청 "직전"에 Toss 결제 키를 저장한다 (POL-39 1번). 결제 대기이고 키가 없을 때만 */
     public void attachPaymentKey(String paymentKey, LocalDateTime now) {
         if (status != PaymentStatus.READY || pgPaymentKey != null) {
