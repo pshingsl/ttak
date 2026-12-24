@@ -52,6 +52,22 @@ public class PaymentConfirmService {
         };
     }
 
+    /**
+     * 주문 내역의 "결제 확인" (FR-ORD-10, POL-39, api.md 4.8-3, 2026-12-25 결정).
+     * 결제 결과 화면을 떠난 구매자가 결과 모름 결제를 스스로 확인한다. 요청 값 없이 **저장된 키·금액**으로
+     * 승인 요청의 4단계(Toss 조회부터)와 같은 길을 간다. 그래서 돈이 두 번 나가지 않는다 (조회로 먼저 확인)
+     * 트랜잭션을 붙이지 않는다: Toss 호출은 트랜잭션 밖 (state의 짧은 트랜잭션들만 쓴다)
+     */
+    public PaymentConfirmResponse recheck(long memberId, long paymentId) {
+        Payment payment = state.findMineById(memberId, paymentId);   // 없거나 남의 것 → 404
+        return switch (payment.decideRecheck()) {
+            case ALREADY_APPROVED -> PaymentConfirmResponse.from(payment);
+            case LOOKUP_FIRST -> lookupThenApprove(payment, new OrderNo(payment.getOrderNo()));
+            // decideRecheck는 이 값을 돌려주지 않는다 (키가 없으면 409). 생기면 규칙이 바뀐 것
+            case REQUEST_APPROVAL -> throw new IllegalStateException("다시 확인에서 처음 승인 요청: paymentId=" + paymentId);
+        };
+    }
+
     /** 6. [트랜잭션 밖] Toss 승인 → 7. 결과에 따라 저장 */
     private PaymentConfirmResponse requestApproval(Payment payment, OrderNo orderNo) {
         PgPayment result;
@@ -67,7 +83,8 @@ public class PaymentConfirmService {
 
         if (!result.isApprovedFor(orderNo, payment.getTotalAmount())) {
             // 우리가 보낸 주문번호·금액과 다른 승인 응답. 생기면 안 되는 일이라 실패로 단정하지 않는다:
-            // 실패로 바꿨는데 실제로는 돈이 나갔으면 되돌릴 방법이 없다. 대기로 두고 대사(#12)가 찾게 한다
+            // 실패로 바꿨는데 실제로는 돈이 나갔으면 되돌릴 방법이 없다. 대기(결과 모름)로 둔다:
+            // 구매자 주문 내역에 "결제 확인 중"으로 보이고 다시 확인할 수 있다 (4.8-3). 결제 대사는 P2(FR-REC-01)
             log.error("Toss 승인 응답이 요청과 다름: orderNo={}, 응답={}", orderNo.value(), result);
             throw new BusinessException(ErrorCode.PG_TIMEOUT, "승인 응답 불일치: orderNo=" + orderNo.value());
         }

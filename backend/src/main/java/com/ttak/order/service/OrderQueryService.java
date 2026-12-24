@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
 
 /**
  * 구매자의 내 주문 목록·상세 (FR-ORD-08, api.md 4.8-1, 4.8-2). 읽기만 한다.
- * 보이는 결제는 PaymentStatus.isVisibleToBuyer()가 정한다: 결제된 주문만 (9-6 결정).
+ * 보이는 결제는 Payment.isVisibleToBuyer()가 정한다: 결제된 주문 + 결과 모름(READY + 키) (9-6 결정, 2026-12-25 결정).
+ * 목록 SQL(PaymentMapper.xml buyerOrdersWhere)에도 같은 조건이 있다.
  */
 @Service
 @RequiredArgsConstructor
@@ -48,11 +49,13 @@ public class OrderQueryService {
         return PageResponse.of(content, page, size, total);
     }
 
-    /** 내 주문 상세. 없거나, 남의 것이거나, 결제되지 않은 것(READY·FAILED)이면 모두 같은 404 */
+    /**
+     * 내 주문 상세. 없거나, 남의 것이거나, 보이지 않는 결제(결제창을 닫은 READY, FAILED)면 모두 같은 404
+     */
     @Transactional(readOnly = true)
     public OrderDetailResponse getMyOrder(long memberId, long paymentId) {
         Payment payment = paymentMapper.findByIdAndMemberId(paymentId, memberId)
-                .filter(p -> p.getStatus().isVisibleToBuyer())
+                .filter(Payment::isVisibleToBuyer)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYMENT_NOT_FOUND, "paymentId=" + paymentId));
 
         List<OrderItemRow> items = orderItemMapper.findByPaymentId(paymentId);   // order_item_id 순서
@@ -86,8 +89,8 @@ public class OrderQueryService {
 
     private static OrderSummaryResponse toSummary(OrderSummaryRow row) {
         // 진행 상태: 가장 뒤처진 판매자 주문 기준 (OrderProgress, 2026-12-24 결정)
-        OrderProgress progress = OrderProgress.of(row.paidCount(), row.shippedCount(), row.deliveredCount(),
-                row.confirmableCount());
+        OrderProgress progress = OrderProgress.of(PaymentStatus.valueOf(row.status()), row.paidCount(),
+                row.shippedCount(), row.deliveredCount(), row.confirmableCount());
         return new OrderSummaryResponse(row.paymentId(), row.orderNo(),
                 OrderSheet.orderName(row.firstProductName(), row.itemCount()),   // 결제창과 같은 이름
                 row.status(), row.totalAmount(), row.orderedAt(), row.approvedAt(),

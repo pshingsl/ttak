@@ -98,6 +98,46 @@ class PaymentTest {
     }
 
     // =================================================================
+    // 결과 모름 결제: 내 주문에 보이기, 다시 확인 (FR-ORD-10, api.md 4.8-3, 2026-12-25 결정)
+    // =================================================================
+
+    @Test
+    @DisplayName("[2026-12-25] 내 주문에 보이는 결제: 결제됨 + 결과 모름(READY + 키). 결제창을 닫은 READY(키 없음)와 FAILED는 안 보인다")
+    void visibleToBuyer() {
+        Payment closedWindow = ready();
+        Payment unknown = ready();
+        unknown.attachPaymentKey(KEY, NOW);
+        Payment failed = ready();
+        failed.fail("REJECT_CARD_COMPANY", NOW);
+
+        assertThat(closedWindow.isVisibleToBuyer()).isFalse();
+        assertThat(closedWindow.isUnknownResult()).isFalse();
+        assertThat(unknown.isVisibleToBuyer()).isTrue();
+        assertThat(unknown.isUnknownResult()).isTrue();
+        assertThat(approved().isVisibleToBuyer()).isTrue();
+        assertThat(approved().isUnknownResult()).isFalse();
+        assertThat(failed.isVisibleToBuyer()).isFalse();
+    }
+
+    @Test
+    @DisplayName("[FR-ORD-10] 다시 확인: 결과 모름이면 Toss 조회부터, 이미 승인됐으면 그 결과")
+    void recheckDecisions() {
+        Payment unknown = ready();
+        unknown.attachPaymentKey(KEY, NOW);
+
+        assertThat(unknown.decideRecheck()).isEqualTo(ConfirmDecision.LOOKUP_FIRST);
+        assertThat(approved().decideRecheck()).isEqualTo(ConfirmDecision.ALREADY_APPROVED);
+    }
+
+    @Test
+    @DisplayName("[FR-ORD-10] 다시 확인: 키가 없는 READY(결제창을 닫음)는 409, 실패한 결제는 409")
+    void recheckRejected() {
+        Payment failed = ready();
+        failed.fail("REJECT_CARD_COMPANY", NOW);
+
+        assertError(() -> ready().decideRecheck(), ErrorCode.PAYMENT_NOT_CHECKABLE);
+        assertError(failed::decideRecheck, ErrorCode.PAYMENT_ALREADY_FAILED);
+    }
 
     private static Payment ready() {
         OrderNo orderNo = OrderNo.issue(LocalDate.of(2026, 12, 7), UUID.fromString("3f2a9c0b-1d4e-4f5a-8b7c-6d5e4f3a2b1c"));

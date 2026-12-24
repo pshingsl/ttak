@@ -120,13 +120,17 @@
         </constructor>
     </resultMap>
 
-    <!-- 목록과 개수가 같은 조건을 쓰게 한 곳에 둔다 -->
+    <!--
+    내 주문에 보이는 결제 = 결제된 상태 + 결과 모름(READY + 키). 규칙은 Payment.isVisibleToBuyer()와 같다 (2026-12-25 결정).
+    결제창을 닫은 READY는 키가 없어서 빠진다
+  -->
     <sql id="buyerOrdersWhere">
         WHERE p.member_id = #{memberId}
-        AND p.status IN
+        AND (p.status IN
         <foreach collection="statuses" item="status" open="(" separator="," close=")">
             #{status}
         </foreach>
+        OR (p.status = 'READY' AND p.pg_payment_key IS NOT NULL))
     </sql>
 
     <!--

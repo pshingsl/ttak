@@ -46,6 +46,7 @@ public enum ErrorCode {
     PAYMENT_AMOUNT_MISMATCH(409, "결제 금액이 주문 금액과 다릅니다"),
     PAYMENT_ALREADY_FAILED(409, "승인되지 않은 결제입니다. 다시 주문해 주세요"),
     PAYMENT_KEY_MISMATCH(409, "이미 다른 결제로 승인을 요청한 주문입니다"),
+    PAYMENT_NOT_CHECKABLE(409, "확인할 결제가 없습니다. 결제가 진행되지 않은 주문이라 다시 주문해 주세요"),
     SELLER_ORDER_NOT_PAID(409, "결제 완료 상태의 주문만 발송할 수 있습니다"),
     SELLER_ORDER_NOT_SHIPPED(409, "발송된 주문만 배송 완료 처리할 수 있습니다"),
     DELIVERY_TOO_EARLY(409, "발송 후 정해진 시간이 지나야 배송 완료 처리를 할 수 있습니다"),
