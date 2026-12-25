@@ -24,7 +24,6 @@ import { RequireAdmin, RequireMember, RequireSeller } from './guards'
  *  - /cart, /order          장바구니·주문서: 로그인한 회원
  *  - /orders, /orders/:id   주문 내역·상세(구매 확정): 로그인한 회원
  *  - /payment/success|fail  Toss 결제창이 돌아오는 주소. 성공은 승인 요청을 보내므로 로그인한 회원, 실패는 안내만
- *  - /seller/*   판매자 센터: 회원 + 승인된 판매자
  *  - /seller/apply  판매자 신청·신청 상태: 로그인한 회원 (아직 판매자가 아니어도 됨)
  *  - /seller/*   판매자 센터: 회원 + 승인된 판매자
  *  - /admin/*    관리자: 관리자 토큰
