@@ -53,6 +53,12 @@ export default function MainLayout() {
               판매자 센터
             </Button>
           )}
+          {/* 판매자가 아닌 회원은 같은 자리에 "판매하기" (F-2-1 결정). 내 정보를 받기 전(me === null)에는 둘 다 숨긴다 */}
+          {member?.me && !member.me.isSeller && (
+            <Button component={RouterLink} to="/seller/apply">
+              판매하기
+            </Button>
+          )}
           <Box sx={{ flexGrow: 1 }} />
           {/* 로그인 복원 중에는 비워 둔다. 잠깐 "로그인" 버튼이 보였다가 닉네임으로 바뀌지 않게 (App.tsx) */}
           {ready &&

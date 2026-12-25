@@ -1,4 +1,5 @@
-import { Alert, Paper, Stack, Typography } from '@mui/material'
+import { Alert, Button, Paper, Stack, Typography } from '@mui/material'
+import { Link as RouterLink } from 'react-router'
 import type { SellerStatus } from '../api/authSchemas'
 
 /**
@@ -16,7 +17,10 @@ export default function SellerRequiredPage({ sellerStatus }: { sellerStatus: Sel
     <Paper sx={{ p: 4 }}>
       <Stack spacing={2}>
         <Typography variant="h5">판매자 센터</Typography>
-        <Alert severity="info">{message}</Alert>
+                <Alert severity="info">{message}</Alert>
+        <Button variant="contained" component={RouterLink} to="/seller/apply" sx={{ alignSelf: 'flex-start' }}>
+          {sellerStatus === null ? '판매자 신청하기' : '신청 상태 보기'}
+        </Button>
       </Stack>
     </Paper>
   )
