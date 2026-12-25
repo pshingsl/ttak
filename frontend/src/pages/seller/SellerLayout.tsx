@@ -9,6 +9,7 @@ import { Link as RouterLink, Outlet, useLocation } from 'react-router'
 const TABS = [
   { label: '상품', path: '/seller/products' },
   { label: '주문', path: '/seller/orders' },
+  { label: '정산', path: '/seller/settlements' },
 ] as const
 
 export default function SellerLayout() {
