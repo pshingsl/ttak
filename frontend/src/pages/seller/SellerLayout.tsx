@@ -6,7 +6,10 @@ import { Link as RouterLink, Outlet, useLocation } from 'react-router'
  * 탭은 화면을 만들 때마다 추가한다 (F-2-2 상품, F-2-3 주문, F-2-4 정산).
  * 휴대폰 폭에서는 탭이 넘치면 옆으로 밀어 볼 수 있다 (variant="scrollable")
  */
-const TABS = [{ label: '상품', path: '/seller/products' }] as const
+const TABS = [
+  { label: '상품', path: '/seller/products' },
+  { label: '주문', path: '/seller/orders' },
+] as const
 
 export default function SellerLayout() {
   const { pathname } = useLocation()
