@@ -32,7 +32,7 @@ npm run dev     # http://localhost:5173
 | `src/stores/` | Zustand (로그인 정보처럼 화면에만 있는 상태) |
 | `src/routes/` | 화면 주소, 권한별 보호막 |
 | `src/layouts/` | 화면 틀 (구매자·판매자, 관리자) |
-| `src/pages/` | 화면. 기능별 하위 폴더 (`products/`, `cart/`, `order/`, `payment/`, `orders/` 등) |
+| `src/pages/` | 화면. 기능별 하위 폴더 (`products/`, `cart/`, `order/`, `payment/`, `orders/`, `seller/` 등) |
 | `src/components/` | 여러 화면이 같이 쓰는 조각 (상품 이미지, 오류 안내) |
 | `src/hooks/` | 공통 훅 (`useApiQuery`: 조회 API 부르기) |
 | `src/utils/` | 표시용 함수 (금액, 날짜) |
