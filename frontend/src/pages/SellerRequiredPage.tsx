@@ -4,7 +4,7 @@ import type { SellerStatus } from '../api/authSchemas'
 
 /**
  * 판매자 화면에 들어왔지만 승인된 판매자가 아닐 때 (api.md 4.2-1 sellerStatus).
- * 판매자 신청 화면(UI-S-01)은 F-2에서 만들고, 여기에서 그쪽으로 연결한다
+ * 판매자 신청 화면(UI-S-01, /seller/apply)으로 연결한다 (F-2-1)
  */
 const STATUS_MESSAGE: Partial<Record<SellerStatus, string>> = {
   PENDING: '판매자 신청을 검토하고 있습니다. 승인되면 판매자 센터를 쓸 수 있습니다.',
