@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- admin_refresh_token 테이블 SQL (ERD admin_refresh_token, V13). 회원 것(RefreshTokenMapper.xml)과 같은 규칙 -->
+<mapper namespace="com.ttak.auth.mapper.AdminRefreshTokenMapper">
+
+    <resultMap id="adminRefreshTokenMap" type="com.ttak.auth.domain.AdminRefreshToken">
+        <id     property="adminRefreshTokenId" column="admin_refresh_token_id"/>
+        <result property="adminId"             column="admin_id"/>
+        <result property="tokenHash"           column="token_hash"/>
+        <result property="familyId"            column="family_id"/>
+        <result property="expiresAt"           column="expires_at"/>
+        <result property="replacedAt"          column="replaced_at"/>
+        <result property="revokedAt"           column="revoked_at"/>
+        <result property="createdAt"           column="created_at"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="adminRefreshTokenId">
+        INSERT INTO admin_refresh_token (admin_id, token_hash, family_id, expires_at, created_at)
+        VALUES (#{adminId}, #{tokenHash}, #{familyId}, #{expiresAt}, #{createdAt})
+    </insert>
+
+    <!-- uk_admin_refresh_token_hash로 바로 찾는다 -->
+    <select id="findByTokenHash" resultMap="adminRefreshTokenMap">
+        SELECT admin_refresh_token_id, admin_id, token_hash, family_id,
+        expires_at, replaced_at, revoked_at, created_at
+        FROM admin_refresh_token
+        WHERE token_hash = #{tokenHash}
+    </select>
+
+    <!-- [조건부 UPDATE] 같은 토큰으로 동시에 두 요청이 오면 먼저 온 쪽만 1행, 나중 쪽은 0행 -->
+    <update id="markReplaced">
+        UPDATE admin_refresh_token
+        SET replaced_at = #{now}
+        WHERE admin_refresh_token_id = #{adminRefreshTokenId}
+        AND replaced_at IS NULL
+        AND revoked_at IS NULL
+    </update>
+
+    <!-- idx_admin_refresh_token_family_id로 같은 묶음을 찾는다. 이미 무효인 토큰의 시각은 덮어쓰지 않는다 -->
+    <update id="revokeFamily">
+        UPDATE admin_refresh_token
+        SET revoked_at = #{now}
+        WHERE family_id = #{familyId}
+        AND revoked_at IS NULL
+    </update>
+
+</mapper>

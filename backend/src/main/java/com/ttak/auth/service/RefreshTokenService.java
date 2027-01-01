@@ -131,8 +131,9 @@ public class RefreshTokenService {
     /**
      * 무작위 32바이트를 URL에 안전한 Base64 글자 43자로 바꾼다.
      * (쿠키 값에 +, /, = 같은 글자가 있으면 따로 처리해야 해서 URL 안전한 Base64를 쓴다)
+     * 관리자 토큰(AdminRefreshTokenService)도 같은 방식으로 만들어서 패키지 안에 열어 뒀다 (private 아님).
      */
-    private static String generateRawToken() {
+    static String generateRawToken() {
         byte[] bytes = new byte[TOKEN_BYTES];
         SECURE_RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

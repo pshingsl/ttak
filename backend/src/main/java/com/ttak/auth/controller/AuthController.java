@@ -2,6 +2,7 @@ package com.ttak.auth.controller;
 
 import com.ttak.auth.dto.*;
 import com.ttak.auth.service.AdminAuthService;
+import com.ttak.auth.service.AdminIssuedTokens;
 import com.ttak.auth.service.AuthService;
 import com.ttak.auth.service.IssuedTokens;
 import com.ttak.auth.service.SignupService;
@@ -32,6 +33,7 @@ public class AuthController {
     private final AuthService authService;
     private final RefreshTokenCookies refreshTokenCookies;
     private final AdminAuthService adminAuthService;
+    private final AdminRefreshTokenCookies adminRefreshTokenCookies;
 
 
     /**
@@ -103,11 +105,39 @@ public class AuthController {
 
     /**
      * 관리자 로그인 (api.md 3.1, FR-AUTH-04). 회원 로그인과 요청 형식이 같아서 LoginRequest를 같이 쓴다.
-     * Refresh Token 쿠키를 보내지 않는다 (관리자는 30분마다 다시 로그인).
+     * Access Token은 본문으로, Refresh Token은 관리자 쿠키(admin_refresh_token)로 (F-0 결정 C).
      */
     @PostMapping("/admin/login")
-    public ApiResponse<AdminTokenResponse> adminLogin(@Valid @RequestBody LoginRequest request,
-                                                      HttpServletRequest httpRequest) {
-        return ApiResponse.ok(adminAuthService.login(request, httpRequest.getRemoteAddr()));
+    public ResponseEntity<ApiResponse<AdminTokenResponse>> adminLogin(@Valid @RequestBody LoginRequest request,
+                                                                      HttpServletRequest httpRequest) {
+        return withAdminRefreshCookie(adminAuthService.login(request, httpRequest.getRemoteAddr()));
+    }
+
+    /**
+     * 관리자 Access Token 재발급 (api.md 4.2-2). 요청 본문 없이 관리자 쿠키만 받는다.
+     * 회원 쿠키(refresh_token)로는 안 된다: 이름이 달라서 여기서는 null이 되고 401이다.
+     */
+    @PostMapping("/admin/refresh")
+    public ResponseEntity<ApiResponse<AdminTokenResponse>> adminRefresh(
+            @CookieValue(name = AdminRefreshTokenCookies.NAME, required = false) String refreshToken) {
+        return withAdminRefreshCookie(adminAuthService.refresh(refreshToken));
+    }
+
+    /** 관리자 로그아웃 (api.md 3.1). 로그인 묶음을 무효화하고 관리자 쿠키를 지운다. 회원 쿠키는 건드리지 않는다 */
+    @PostMapping("/admin/logout")
+    public ResponseEntity<ApiResponse<Void>> adminLogout(
+            @CookieValue(name = AdminRefreshTokenCookies.NAME, required = false) String refreshToken) {
+        adminAuthService.logout(refreshToken);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, adminRefreshTokenCookies.clear().toString())
+                .body(ApiResponse.ok());
+    }
+
+    /** 관리자 로그인·재발급 공통: 본문은 AdminTokenResponse, Set-Cookie는 새 관리자 Refresh Token (Max-Age = 남은 시간) */
+    private ResponseEntity<ApiResponse<AdminTokenResponse>> withAdminRefreshCookie(AdminIssuedTokens tokens) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE,
+                        adminRefreshTokenCookies.create(tokens.refreshToken(), tokens.refreshTokenMaxAge()).toString())
+                .body(ApiResponse.ok(tokens.body()));
     }
 }

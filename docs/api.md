@@ -45,6 +45,7 @@
 | 3.6 | 2026-12-23 | 4.7 배송지 규칙 강화 (F-1-4 결정): 받는 분은 한글·영문·공백 2~50자, 연락처는 국내 번호 형식(010·011·016~019·02·지역번호·070), 우편번호 첫 자리 0~6. 화면은 연락처 자동 하이픈, 주소·우편번호는 우편번호 검색으로만 채움 |
 | 3.7 | 2026-12-24 | 4.8-1 목록에 진행 상태 `progress`(가장 뒤처진 판매자 주문 기준)와 `confirmableCount` 추가 (F-1-5 결정) |
 | 3.8 | 2026-12-25 | 결과 모름 결제(READY + `paymentKey` 저장)를 내 주문 목록·상세에 보임, 진행 상태 `PAYMENT_CHECKING`. 4.8-3 결제 다시 확인 API 추가, 5장 `PAYMENT_NOT_CHECKABLE`. P1에는 결제 대사(P2)가 없어서 구매자가 스스로 확인하게 함 (FR-ORD-10, 2026-12-25 결정) |
+| 3.9 | 2027-01-01 | 관리자 Refresh Token 추가 (F-0 결정 C, ADR 0005): 4.2-2 관리자 로그인 쿠키·재발급 `POST /api/auth/admin/refresh`·로그아웃 `POST /api/auth/admin/logout`. 쿠키 `admin_refresh_token`(`Path=/api/auth/admin`), 로그인부터 8시간이고 재발급해도 늘어나지 않음. 1.1 공개 목록, 1.2, 3.1 |
 
 엔드포인트 목록은 P1~P3 전체를 정리했고, **상세 명세(요청·응답 예시)는 P1만** 썼습니다.
 P2·P3 상세는 해당 기능을 만들 때 추가합니다.
@@ -76,7 +77,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
 | 메서드 | 경로 |
 |---|---|
 | GET | `/api/products`, `/api/products/{productId}`, `/api/categories`, `/images/**` (상품 이미지) |
-| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`, `/api/auth/admin/login`, `/api/auth/signup` |
+| POST | `/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`, `/api/auth/admin/login`, `/api/auth/admin/refresh`, `/api/auth/admin/logout`, `/api/auth/signup` |
 | GET | `/api/auth/login-ids/{loginId}/exists` |
 
 - 공개 API 목록은 `SecurityConfig` **한 곳에서만** 관리합니다. JWT 필터 같은 다른 곳에 제외 경로를 따로 두지 않습니다.
@@ -88,6 +89,7 @@ P2·P3 상세는 해당 기능을 만들 때 추가합니다.
 
 - 요청 헤더에 `Authorization: Bearer {accessToken}`을 붙입니다.
 - Access Token 유효 시간은 30분, Refresh Token은 14일입니다. (NFR-SEC-02)
+- 관리자 Refresh Token은 **로그인부터 8시간**이고, 재발급해도 늘어나지 않습니다 (4.2-2, ADR 0005).
 - Refresh Token은 응답 본문이 아니라 `HttpOnly`, `Secure` 쿠키로 주고받습니다.
 - **Access Token에는 `memberId`(또는 `adminId`)와 사용자 종류(`MEMBER`, `ADMIN`)만 넣습니다.** 판매자 여부는 넣지 않습니다. (A-01)
   - `/api/seller/**` 요청은 매번 DB에서 그 회원의 판매자 상태를 확인하고, `APPROVED`가 아니면 `SELLER_NOT_APPROVED`(403)입니다.
@@ -217,6 +219,8 @@ Access Token을 URL에 붙여 프론트로 넘기지 않습니다. URL은 브라
 | POST | `/api/auth/refresh` | Access Token 재발급 | FR-AUTH-02 | P1 |
 | POST | `/api/auth/logout` | 로그아웃 | FR-AUTH-03 | P1 |
 | POST | `/api/auth/admin/login` | 관리자 로그인 | FR-AUTH-04 | P1 |
+| POST | `/api/auth/admin/refresh` | 관리자 Access Token 재발급 | FR-AUTH-04 | P1 |
+| POST | `/api/auth/admin/logout` | 관리자 로그아웃 | FR-AUTH-04 | P1 |
 | POST | `/api/auth/signup` | 일반 회원가입 | FR-AUTH-06 | P1 |
 | GET | `/api/auth/login-ids/{loginId}/exists` | 아이디 중복 확인 | FR-AUTH-06 | P1 |
 | GET | `/api/me` | 내 정보 (판매자 여부 포함) | FR-AUTH-05 | P1 |
@@ -540,6 +544,51 @@ Set-Cookie: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; M
 | `UNAUTHORIZED` | 401 | 토큰이 없거나 만료됨, 또는 토큰의 회원이 없음 |
 | `MEMBER_WITHDRAWN` | 401 | 탈퇴한 회원 |
 | `FORBIDDEN` | 403 | 관리자 토큰 |
+
+### 4.2-2 관리자 로그인·재발급·로그아웃
+
+`POST /api/auth/admin/login` · `POST /api/auth/admin/refresh` · `POST /api/auth/admin/logout` · 권한 없음 · FR-AUTH-04 (F-0 결정 C, ADR 0005)
+
+**로그인** 요청은 4.1과 같은 형식(`loginId`, `password`)이고, 잠금·같은 응답·같은 시간 규칙도 4.1과 같습니다.
+
+응답 `200`
+
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "eyJhbGciOi...",
+    "expiresIn": 1800,
+    "admin": { "adminId": 1, "name": "관리자" }
+  },
+  "error": null
+}
+```
+
+응답 헤더에 **관리자 Refresh Token 쿠키**가 함께 옵니다. 회원 쿠키와 이름·경로가 다릅니다.
+
+```
+Set-Cookie: admin_refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/admin; Max-Age=28800
+```
+
+- `Path=/api/auth/admin`: 관리자 인증 API에만 실려 갑니다. 회원 재발급(`/api/auth/refresh`)에는 붙지 않습니다.
+- 한 브라우저에 회원 쿠키(`refresh_token`)와 관리자 쿠키가 같이 있어도 서로 덮어쓰지 않습니다.
+- `Secure`는 회원과 같은 설정(`ttak.refresh-token.cookie-secure`)을 따릅니다.
+
+**재발급** (`/admin/refresh`): 요청 본문 없음. 응답 본문은 로그인과 같고, 새 관리자 쿠키가 옵니다.
+
+- **로그인부터 8시간**(`ttak.admin-refresh-token.ttl`)이 지나면 재발급할 수 없습니다. 재발급한 새 토큰은 **이전 토큰의 만료 시각을 그대로 물려받아** 늘어나지 않습니다. 그래서 쿠키의 `Max-Age`는 만료까지 **남은 시간**입니다 (예: 3시간 뒤 재발급 → `Max-Age=18000`).
+- 재사용 탐지(10초), 다른 탭과 겹친 경우의 0.5초 뒤 한 번 더 시도는 4.2와 같습니다. 도난이 의심되면 `WARN` 로그(관리자 ID, 묶음 ID만)를 남깁니다.
+- 회원 쿠키로는 관리자 재발급이 안 되고, 관리자 토큰으로는 회원 재발급이 안 됩니다 (토큰을 다른 테이블에 저장).
+
+**로그아웃** (`/admin/logout`): 받은 토큰의 로그인 묶음을 모두 무효화하고, `Max-Age=0`으로 관리자 쿠키를 지웁니다. 회원 쿠키는 건드리지 않습니다.
+쿠키가 없거나 이미 무효여도 `200`입니다 (4.1 로그아웃과 같음). Access Token이 없어도 부를 수 있습니다.
+
+| 에러 코드 | 상태 | 경우 |
+|---|---|---|
+| `INVALID_CREDENTIALS` | 401 | 로그인: 아이디가 없거나 비밀번호가 틀림 |
+| `TOO_MANY_LOGIN_ATTEMPTS` | 429 | 로그인: 같은 아이디·같은 IP에서 5번 연속 실패 (키 앞에 `admin:`을 붙여 회원과 따로 셈) |
+| `REFRESH_TOKEN_INVALID` | 401 | 재발급: 쿠키가 없거나, 만료(로그인부터 8시간)됐거나, 무효화된 토큰 |
 
 ### 4.3 판매자 등록 신청
 

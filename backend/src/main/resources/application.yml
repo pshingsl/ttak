@@ -119,6 +119,10 @@ ttak:
     # "빠뜨리면 안전한 쪽"이 기본값이어야 한다.
     cookie-secure: true
 
+  # 관리자 Refresh Token (NFR-SEC-02, F-0 결정 C). 재사용 유예·쿠키 Secure는 위 refresh-token 값을 같이 쓴다
+  admin-refresh-token:
+    ttl: 8h                      # 로그인부터 이 시간까지만 재발급. 재발급해도 늘어나지 않음 (근무 하루)
+
   # 상품 이미지 (S-03, 8-2)
   image:
     # 저장 폴더. 경로는 비밀이 아니라 기본값을 둔다. 배포 서버는 Docker 볼륨 경로로 덮어쓴다 (#13)
