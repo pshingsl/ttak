@@ -36,6 +36,8 @@ public class SecurityConfig {
             "/api/auth/login",
             "/api/auth/refresh",
             "/api/auth/admin/login",
+            "/api/auth/admin/refresh",
+            "/api/auth/admin/logout",
             "/api/auth/signup",
             "/api/auth/logout"
     };

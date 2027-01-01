@@ -27,6 +27,7 @@
 | 1.8 | 2026-12-14 | V11: `payout_attempt` 제약 (멱등 키 형식, 상태별 결과 칸, 성공은 지급당 하나) (#12 12-0) |
 | 1.9 | 2026-12-15 | V12: `settlement.account_number_masked` (2차 확정 때 가린 계좌번호도 복사, 관리자 지급 상세용), `ck_settlement_masked` (#12 12-5) |
 | 2.0 | 2026-12-17 | 0장 데모 초기화: 결제 통째로 지움, 다른 판매자 정산이 엮이면 멈춤, 앱이 실행 (ADR 0004, #13) |
+| 2.1 | 2027-01-01 | V13: `admin_refresh_token` 추가 (관리자 Refresh Token, 로그인부터 8시간·재발급해도 만료 물려받음, F-0 결정 C, ADR 0005). `refresh_token`의 "관리자는 쓰지 않음" 문장 바꿈 |
 
 ---
 
@@ -56,7 +57,7 @@ MyBatis는 SQL을 직접 쓰기 때문에, `deleted_at IS NULL` 조건을 SQL마
 | `member` | 상태 `WITHDRAWN` + `withdrawn_at` 기록. 닉네임·이메일은 가려서 저장 |
 | `seller` | 상태 `WITHDRAWN` (POL-35) |
 | `cart_item` | 실제로 삭제 (돈과 무관한 임시 데이터) |
-| `refresh_token` | 만료된 토큰은 정리 배치로 실제 삭제 |
+| refresh_token, admin_refresh_token | 만료된 토큰은 정리 배치로 실제 삭제 (배치는 아직 없음) |
 | 주문, 결제, 정산, 지급, 작업 기록 | 삭제하지 않음. **단 하나의 예외: 데모 데이터 초기화** (아래) |
 
 **데모 데이터 초기화** (FR-AUTH-07, 설계 재검토 S-10)
@@ -121,6 +122,12 @@ erDiagram
         VARCHAR login_id UK
         VARCHAR password_hash
     }
+    admin_refresh_token {
+        BIGINT admin_refresh_token_id PK
+        BIGINT admin_id FK
+        VARCHAR token_hash UK
+        DATETIME expires_at
+    }
     seller {
         BIGINT seller_id PK
         BIGINT member_id FK,UK
@@ -136,6 +143,7 @@ erDiagram
         TINYINT active_flag
     }
     member ||--o{ refresh_token : ""
+    admin ||--o{ admin_refresh_token : ""
     member ||--o| seller : ""
     seller ||--o{ seller_account : ""
 ```
@@ -181,6 +189,9 @@ erDiagram
 관리자 권한은 판매자 승인과 수수료율 변경까지 할 수 있어서, 토큰이 도난당해도 쓸 수 있는 시간을 짧게 둡니다.
 그래서 이 테이블에는 `member_id`만 있습니다.
 
+**이 테이블은 회원 토큰만 담습니다.** 관리자 토큰은 `admin_refresh_token`에 따로 둡니다 (2.1, ADR 0005).
+처음(#6 결정)에는 관리자가 Refresh Token을 쓰지 않았지만, 관리자 화면(F-3)에서 새로고침마다 로그아웃되는 문제로 F-0 결정 C에서 추가했습니다.
+
 **인덱스**: `(family_id)` — 재사용이 감지되면 같은 묶음의 토큰을 한 번에 무효화
 
 **재사용 탐지** (설계 재검토 S-06)
@@ -188,6 +199,28 @@ erDiagram
 - 바뀐 지 **10초가 넘었으면** 같은 `family_id`의 토큰을 모두 무효화합니다. 공격자가 먼저 재발급받은 토큰도 함께 끊깁니다.
 - 10초 안이면 묶음은 그대로 두고 401만 돌려줍니다. 브라우저 탭 두 개가 동시에 재발급하는 경우를 공격으로 오인하지 않기 위해서입니다.
 - 다른 기기의 로그인은 `family_id`가 달라서 영향을 받지 않습니다.
+
+### admin_refresh_token (P1)
+
+관리자의 Refresh Token (V13, F-0 결정 C, ADR 0005). 컬럼과 재사용 탐지는 `refresh_token`과 같고, **만료 규칙만 다릅니다.**
+
+| 컬럼 | 타입 | 제약 | 설명 |
+|---|---|---|---|
+| admin_refresh_token_id | BIGINT | PK | |
+| admin_id | BIGINT | FK | `admin` |
+| token_hash | VARCHAR(64) | UNIQUE | SHA-256 해시 (원문은 저장하지 않음) |
+| family_id | VARCHAR(36) | NOT NULL | 로그인 묶음 ID (S-06) |
+| expires_at | DATETIME | NOT NULL | **로그인부터 8시간.** 재발급한 새 토큰은 이전 토큰의 값을 그대로 물려받아 늘어나지 않음 |
+| replaced_at | DATETIME | NULL | 재발급으로 새 토큰에 자리를 넘긴 시각 |
+| revoked_at | DATETIME | NULL | 로그아웃·재사용 탐지로 무효화한 시각 |
+| created_at | DATETIME | NOT NULL | |
+
+**인덱스**: `(family_id)` — 재사용이 감지되면 같은 묶음을 한 번에 무효화
+
+**회원 테이블과 나눈 이유** (ADR 0005)
+- 주인 테이블이 다릅니다. `admin_id NOT NULL` + 외래 키로 DB가 주인 없는 토큰을 막습니다. 한 테이블이면 `member_id`·`admin_id` 둘 다 NULL 가능 + "둘 중 하나만" CHECK가 필요합니다.
+- 규칙이 다릅니다 (회원 14일 늘어남, 관리자 8시간 고정). 만료를 물려받는 방식이라 "처음 로그인 시각" 칸이 따로 필요 없습니다.
+- 회원 로그인 SQL·테스트를 건드리지 않습니다.
 
 ### admin (P1)
 

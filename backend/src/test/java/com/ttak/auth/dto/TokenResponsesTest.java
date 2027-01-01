@@ -1,8 +1,10 @@
 package com.ttak.auth.dto;
 
+import com.ttak.auth.service.AdminIssuedTokens;
+import com.ttak.auth.service.AdminRefreshTokenGrant;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-
+import java.time.Duration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -30,5 +32,19 @@ class TokenResponsesTest {
                 new AdminTokenResponse.AdminSummary(1L, "관리자"));
 
         assertThat(response.toString()).doesNotContain(TOKEN).contains("1800");
+    }
+
+
+    @Test
+    @DisplayName("[NFR-SEC-08] 관리자 발급 결과(AdminIssuedTokens, AdminRefreshTokenGrant)의 toString()에 Refresh Token 원문이 없다")
+    void adminRefreshTokenIsMasked() {
+        String refresh = "admin-refresh-token-raw-value-0000000000000";
+        AdminIssuedTokens issued = new AdminIssuedTokens(
+                new AdminTokenResponse(TOKEN, 1800, new AdminTokenResponse.AdminSummary(1L, "관리자")),
+                refresh, Duration.ofHours(8));
+        AdminRefreshTokenGrant grant = new AdminRefreshTokenGrant(1L, refresh, Duration.ofHours(8));
+
+        assertThat(issued.toString()).doesNotContain(TOKEN, refresh);
+        assertThat(grant.toString()).doesNotContain(refresh).contains("adminId=1");
     }
 }

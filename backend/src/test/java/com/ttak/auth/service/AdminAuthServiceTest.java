@@ -27,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.lenient;
@@ -52,6 +53,7 @@ class AdminAuthServiceTest {
     @Mock private AdminMapper adminMapper;
     @Mock private PasswordVerifier passwordVerifier;
     @Mock private JwtProvider jwtProvider;
+    @Mock private AdminRefreshTokenService adminRefreshTokenService;
 
     /** 실제 정책과 같은 값: 5번 실패하면 15분 잠금 */
     private final LoginAttemptLimiter limiter = new LoginAttemptLimiter(
@@ -62,19 +64,24 @@ class AdminAuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        adminAuthService = new AdminAuthService(adminMapper, passwordVerifier, jwtProvider, limiter);
+        adminAuthService = new AdminAuthService(adminMapper, passwordVerifier, jwtProvider, limiter, adminRefreshTokenService);
     }
 
     @Test
-    @DisplayName("[FR-AUTH-04] 비밀번호가 맞으면 ADMIN 종류의 토큰과 관리자 이름을 준다")
+    @DisplayName("[FR-AUTH-04] 비밀번호가 맞으면 ADMIN 종류의 토큰과 관리자 이름, 쿠키로 보낼 Refresh Token(8시간)을 준다")
     void loginSucceeds() {
         givenAdmin(1L, "테스트관리자");
         given(passwordVerifier.matches(PASSWORD, HASH)).willReturn(true);
         given(jwtProvider.createAccessToken(any())).willReturn("admin-access-token");
         given(jwtProvider.accessTokenTtl()).willReturn(Duration.ofMinutes(30));
+        given(adminRefreshTokenService.issue(1L))
+                .willReturn(new AdminRefreshTokenGrant(1L, "admin-refresh-raw", Duration.ofHours(8)));
 
-        AdminTokenResponse response = adminAuthService.login(new LoginRequest(LOGIN_ID, PASSWORD), IP);
+        AdminIssuedTokens issued = adminAuthService.login(new LoginRequest(LOGIN_ID, PASSWORD), IP);
+        AdminTokenResponse response = issued.body();
 
+        assertThat(issued.refreshToken()).isEqualTo("admin-refresh-raw");
+        assertThat(issued.refreshTokenMaxAge()).isEqualTo(Duration.ofHours(8));
         assertThat(response.accessToken()).isEqualTo("admin-access-token");
         assertThat(response.expiresIn()).isEqualTo(1800);
         assertThat(response.admin().name()).isEqualTo("테스트관리자");
@@ -92,6 +99,8 @@ class AdminAuthServiceTest {
 
         // 해시가 없다는 뜻으로 null을 넘긴다. PasswordVerifier가 가짜 해시로 비교한다 (PasswordVerifierTest)
         verify(passwordVerifier).matches(PASSWORD, null);
+        // 실패하면 Refresh Token을 만들지 않는다
+        verify(adminRefreshTokenService, never()).issue(anyLong());
     }
 
     @Test
@@ -123,9 +132,11 @@ class AdminAuthServiceTest {
         given(passwordVerifier.matches(PASSWORD, HASH)).willReturn(true);
         given(jwtProvider.createAccessToken(any())).willReturn("admin-access-token");
         given(jwtProvider.accessTokenTtl()).willReturn(Duration.ofMinutes(30));
+        given(adminRefreshTokenService.issue(1L))
+                .willReturn(new AdminRefreshTokenGrant(1L, "admin-refresh-raw", Duration.ofHours(8)));
 
         // "admin:"을 지우면 관리자 키도 "admin01"이 되어 여기서 TOO_MANY_LOGIN_ATTEMPTS가 난다
-        assertThat(adminAuthService.login(new LoginRequest(LOGIN_ID, PASSWORD), IP).accessToken())
+        assertThat(adminAuthService.login(new LoginRequest(LOGIN_ID, PASSWORD), IP).body().accessToken())
                 .isEqualTo("admin-access-token");
     }
 
@@ -153,6 +164,48 @@ class AdminAuthServiceTest {
 
         assertThat(output).contains("관리자 로그인 실패", IP);
         assertThat(output).doesNotContain(LOGIN_ID, PASSWORD);
+    }
+
+    // =================================================================
+    // 재발급·로그아웃 (F-0 결정 C)
+    // =================================================================
+
+    @Test
+    @DisplayName("[API 4.2-2] 재발급하면 새 ADMIN 토큰과 관리자 이름을 주고, 쿠키 남은 시간은 서비스 값 그대로다")
+    void refreshIssuesNewAdminToken() {
+        Admin admin = mock(Admin.class);
+        given(admin.getAdminId()).willReturn(1L);
+        given(admin.getName()).willReturn("테스트관리자");
+        given(adminRefreshTokenService.rotate("old-raw"))
+                .willReturn(new AdminRefreshTokenGrant(1L, "new-raw", Duration.ofHours(5)));
+        given(adminMapper.findById(1L)).willReturn(Optional.of(admin));
+        given(jwtProvider.createAccessToken(new AuthUser(1L, UserType.ADMIN))).willReturn("new-access-token");
+        given(jwtProvider.accessTokenTtl()).willReturn(Duration.ofMinutes(30));
+
+        AdminIssuedTokens issued = adminAuthService.refresh("old-raw");
+
+        assertThat(issued.body().accessToken()).isEqualTo("new-access-token");
+        assertThat(issued.body().admin().name()).isEqualTo("테스트관리자");
+        assertThat(issued.refreshToken()).isEqualTo("new-raw");
+        assertThat(issued.refreshTokenMaxAge()).isEqualTo(Duration.ofHours(5));
+    }
+
+    @Test
+    @DisplayName("[API 4.2-2] 쿠키가 없으면(null, 빈 값) 서비스에 묻지 않고 REFRESH_TOKEN_INVALID")
+    void refreshWithoutCookieIsInvalid() {
+        assertErrorCode(() -> adminAuthService.refresh(null), ErrorCode.REFRESH_TOKEN_INVALID);
+        assertErrorCode(() -> adminAuthService.refresh(" "), ErrorCode.REFRESH_TOKEN_INVALID);
+        verify(adminRefreshTokenService, never()).rotate(anyString());
+    }
+
+    @Test
+    @DisplayName("[결정 C] 로그아웃은 쿠키가 있으면 묶음을 끊고, 없으면 아무것도 하지 않는다 (오류 없음)")
+    void logoutRevokesOnlyWhenCookiePresent() {
+        adminAuthService.logout(null);
+        verify(adminRefreshTokenService, never()).logout(anyString());
+
+        adminAuthService.logout("raw");
+        verify(adminRefreshTokenService).logout("raw");
     }
 
     /**
